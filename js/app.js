@@ -17,6 +17,7 @@ import { initBackupEngine, getStatus } from './github-backup.js';
 import { startupCheck } from './restore-manager.js';
 import { initSync, getSbStatus, sbConnected, hhmm } from './supabase-sync.js';
 import { renderSubscriptions, accessState } from './subscriptions.js';
+import { renderAide } from './aide.js';
 import { initLock, lockEnabled, lockNow } from './lock.js';
 initLock(); // verrouille AVANT tout affichage de données si un code PIN est défini
 
@@ -34,6 +35,7 @@ const ROUTES = {
   historique: ['Historique des factures', renderHistory],
   sauvegarde: ['Sauvegarde et restauration', renderBackup],
   abonnements: ['Abonnement', renderSubscriptions],
+  aide: ['Aide', renderAide],
   parametres: ['Paramètres', renderSettings],
 };
 
@@ -58,7 +60,7 @@ const ICONS = {
   sliders: '<path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
 };
 const ic = k => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
-const ROUTE_ICON = { abonnements: 'user', dashboard: 'grid', entrepreneurs: 'users', clients: 'user', groupes: 'layers', generer: 'filePlus', masse: 'files', commerciale: 'file', stock: 'box', bl: 'truck', rapports: 'chart', historique: 'clock', sauvegarde: 'cloud', parametres: 'sliders' };
+const ROUTE_ICON = { aide: 'file', abonnements: 'user', dashboard: 'grid', entrepreneurs: 'users', clients: 'user', groupes: 'layers', generer: 'filePlus', masse: 'files', commerciale: 'file', stock: 'box', bl: 'truck', rapports: 'chart', historique: 'clock', sauvegarde: 'cloud', parametres: 'sliders' };
 const PRIMARY = [['dashboard', 'Accueil'], ['commerciale', 'Facture'], ['historique', 'Historique'], ['stock', 'Stock']];
 const bottom = document.getElementById('bottom'), sheet = document.getElementById('sheet');
 bottom.innerHTML = PRIMARY.map(([k, l]) => `<a href="#${k}" data-k="${k}">${ic(ROUTE_ICON[k])}<span>${l}</span></a>`).join('') + `<button type="button" id="more" aria-haspopup="dialog" aria-expanded="false">${ic('more')}<span>Plus</span></button>`;
@@ -75,10 +77,12 @@ document.addEventListener('focusout', () => setTimeout(() => { if (!/^(INPUT|SEL
 async function route() {
   let k = ROUTES[location.hash.slice(1)] ? location.hash.slice(1) : 'dashboard';
   // Le formulaire de connexion reste accessible, mais les modules métier sont réservés aux abonnés actifs.
-  if (!['abonnements','sauvegarde'].includes(k)) {
+  if (!['abonnements','sauvegarde','aide'].includes(k)) {
     const access = await accessState();
     if (!access.logged || (!access.active && !access.admin)) { location.hash = '#abonnements'; k = 'abonnements'; }
   }
+  // Après la fin de l'essai, seules les pages Aide et Abonnement restent accessibles.
+  if (k === 'sauvegarde') { const access = await accessState(); if (access.logged && !access.active && !access.admin) { location.hash = '#abonnements'; k = 'abonnements'; } }
   const [title, fn] = ROUTES[k];
   document.getElementById('page-title').textContent = title;
   document.title = `${title} — Facturation`;
@@ -110,7 +114,12 @@ function hdrState() {
 
 document.getElementById('burger').onclick = () => side.classList.toggle('open');
 addEventListener('hashchange', route);
-setInterval(async () => { const k = location.hash.slice(1); if (!['abonnements','sauvegarde'].includes(k)) { const a = await accessState(); if (!a.logged || (!a.active && !a.admin)) location.hash = '#abonnements'; } }, 60000);
+setInterval(async () => {
+  const k = location.hash.slice(1);
+  if (!['abonnements','sauvegarde','aide'].includes(k)) { const a = await accessState(); if (!a.logged || (!a.active && !a.admin)) location.hash = '#abonnements'; }
+  else if (k === 'sauvegarde') { const a = await accessState(); if (a.logged && !a.active && !a.admin) location.hash = '#abonnements'; }
+}, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) route(); });
 const LBL = { saved: 'Sauvegardé', saving: 'Sauvegarde en cours…', pending: 'En attente', error: 'Erreur de sauvegarde', disabled: 'Sauvegarde non configurée' };
 function bkState() {
   const s = getStatus(), el = document.getElementById('bk');

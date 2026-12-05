@@ -29,9 +29,9 @@ export async function accessState(){
     const [s,t,cfg]=await Promise.all([api('/rest/v1/user_subscriptions?select=status,plan,starts_at,ends_at&limit=1'),api('/rest/v1/user_trials?select=starts_at,ends_at&limit=1'),billingConfig(true)]);
     const sub=s?.[0]||null, trial=t?.[0]||null;
     const paid=!!(sub&&sub.status==='active'&&sub.ends_at&&new Date(sub.ends_at)>new Date());
-    const trialEnds=trial?new Date(new Date(trial.starts_at).getTime()+Number(cfg.trial_hours??24)*3600000):null;
+    const trialEnds=trial?(trial.ends_at?new Date(trial.ends_at):new Date(new Date(trial.starts_at).getTime()+Number(cfg.trial_hours??24)*3600000)):null;
     const trialActive=!!(trial&&trialEnds>new Date()&&new Date(trial.starts_at)<=new Date());
-    return {logged:true,active:true,paid,admin,subscription:sub,trial:trialActive&&!paid?{...trial,ends_at:trialEnds.toISOString()}:null,trialExpired:!!trial&&!trialActive&&!paid,config:cfg};
+    return {logged:true,active:admin||paid||trialActive,paid,admin,subscription:sub,trial:trialActive&&!paid?{...trial,ends_at:trialEnds.toISOString()}:null,trialExpired:!!trial&&!trialActive&&!paid,config:cfg};
   } catch(e){return {logged:true,active:false,admin:false,error:e.message};}
 }
 export async function renderSubscriptions(root){
@@ -43,7 +43,7 @@ export async function renderSubscriptions(root){
   if(state.admin){await renderAdmin(root);return;}
   const sub=state.subscription, trial=state.trial, config=state.config||DEFAULTS;
   const MONTHLY=Number(config.monthly_price||99), ANNUAL=Number(config.annual_price||999);
-  let accessLabel=trial?`<p class="ok"><b>Période d’essai gratuite de ${Number(config.trial_hours||24)} heures en cours.</b></p><p>Votre essai expire le ${new Date(trial.ends_at).toLocaleString('fr-FR')}.</p>`:state.paid?`<p class="ok"><b>Abonnement actif</b></p><p>Formule : ${sub.plan==='annual'?'Annuel':'Mensuel'} · Expire le ${fmt(sub.ends_at)}</p>`:`<p class="ok"><b>Forfait gratuit actif — fonctionnalités limitées.</b></p><p>Votre période d’essai est terminée. Vous pouvez continuer avec les limites gratuites ou choisir un abonnement.</p><p>Limites : ${config.limits.invoices} factures · ${config.limits.delivery} bons de livraison · ${config.limits.credit_notes} avoirs · ${config.limits.stock} articles en stock · ${config.limits.clients} clients · ${config.limits.companies} entreprises.</p>`;
+  let accessLabel=trial?`<p class="ok"><b>Période d’essai de ${Number(config.trial_hours||24)} heures en cours — limites du forfait gratuit applicables.</b></p><p>Votre essai expire le ${new Date(trial.ends_at).toLocaleString('fr-FR')}.</p>`:state.paid?`<p class="ok"><b>Abonnement actif</b></p><p>Formule : ${sub.plan==='annual'?'Annuel':'Mensuel'} · Expire le ${fmt(sub.ends_at)}</p>`:`<p class="warn"><b>Période d’essai terminée — accès suspendu.</b></p><p>Votre période d’essai est terminée. L’application est verrouillée jusqu’à la validation de votre paiement.</p><p>Limites : ${config.limits.invoices} factures · ${config.limits.delivery} bons de livraison · ${config.limits.credit_notes} avoirs · ${config.limits.stock} articles en stock · ${config.limits.clients} clients · ${config.limits.companies} entreprises.</p>`;
   let bank={}; try { const b=await api('/rest/v1/app_payment_settings?select=account_holder,bank_name,rib,iban,instructions&id=eq.true&limit=1'); bank=b?.[0]||{}; } catch {}
   root.innerHTML=`<div class="card"><h3>Votre accès Facturation</h3>${accessLabel}<p>Après la période d’essai, choisissez une formule et effectuez un virement bancaire. L’accès sera activé après vérification du reçu.</p></div>
   <div class="stats"><div class="stat"><span>Abonnement mensuel</span><b>${money(MONTHLY)}</b><span>30 jours après validation</span></div><div class="stat"><span>Abonnement annuel</span><b>${money(ANNUAL)}</b><span>365 jours après validation</span></div></div>
