@@ -1,9 +1,10 @@
 import { esc, toast, confirmDlg } from './ui.js';
+import { billingConfig, invalidateBillingConfig } from './plan-limits.js';
 
 const SB_URL = 'https://xziuvncznegzmlavgprs.supabase.co';
 const SB_KEY = 'sb_publishable_EHXpGaTevQPvl_Fz8jQe4A_dl6UHnm0';
 const LS = 'facturationSB';
-const MONTHLY = 99, ANNUAL = 999;
+const DEFAULTS = {monthly_price:99,annual_price:999,trial_hours:24,limits:{invoices:5,delivery:5,credit_notes:5,stock:2,clients:2,companies:2}};
 const cfg = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch { return {}; } };
 async function auth() {
   const c = cfg(); if (!c.refresh) throw new Error('Connectez-vous ou créez un compte depuis Sauvegarde > Synchronisation.');
@@ -25,27 +26,29 @@ export async function accessState(){
   try {
     const a=await api('/rest/v1/app_admins?select=user_id&limit=1');
     const admin=Array.isArray(a)&&a.length>0;
-    const [s,t]=await Promise.all([api('/rest/v1/user_subscriptions?select=status,plan,starts_at,ends_at&limit=1'),api('/rest/v1/user_trials?select=starts_at,ends_at&limit=1')]);
+    const [s,t,cfg]=await Promise.all([api('/rest/v1/user_subscriptions?select=status,plan,starts_at,ends_at&limit=1'),api('/rest/v1/user_trials?select=starts_at,ends_at&limit=1'),billingConfig(true)]);
     const sub=s?.[0]||null, trial=t?.[0]||null;
     const paid=!!(sub&&sub.status==='active'&&sub.ends_at&&new Date(sub.ends_at)>new Date());
-    const trialActive=!!(trial&&new Date(trial.ends_at)>new Date()&&new Date(trial.starts_at)<=new Date());
-    return {logged:true,active:paid||trialActive,admin,subscription:sub,trial:trialActive&&!paid?trial:null,trialExpired:!!trial&&!trialActive};
+    const trialEnds=trial?new Date(new Date(trial.starts_at).getTime()+Number(cfg.trial_hours??24)*3600000):null;
+    const trialActive=!!(trial&&trialEnds>new Date()&&new Date(trial.starts_at)<=new Date());
+    return {logged:true,active:true,paid,admin,subscription:sub,trial:trialActive&&!paid?{...trial,ends_at:trialEnds.toISOString()}:null,trialExpired:!!trial&&!trialActive&&!paid,config:cfg};
   } catch(e){return {logged:true,active:false,admin:false,error:e.message};}
 }
 export async function renderSubscriptions(root){
   root.innerHTML='<div class="card"><h3>Abonnement</h3><p>Chargement…</p></div>';
   let state=await accessState();
   if(!root.isConnected)return;
-  if(!state.logged){root.innerHTML='<div class="card"><h3>Créer un compte / Se connecter</h3><p>Ouvrez <b>Sauvegarde</b>, puis créez votre compte. Une période d’essai gratuite de 24 heures commencera automatiquement après la création du compte.</p><a class="btn p" href="#sauvegarde">Ouvrir la connexion</a></div>';return;}
+  if(!state.logged){root.innerHTML='<div class="card"><h3>Créer un compte / Se connecter</h3><p>Ouvrez <b>Sauvegarde</b>, puis créez votre compte. Une période d’essai gratuite commencera automatiquement après la création du compte.</p><a class="btn p" href="#sauvegarde">Ouvrir la connexion</a></div>';return;}
   if(state.error){root.innerHTML=`<div class="card"><h3>Configuration requise</h3><p class="warn">${esc(state.error)}</p><p>La base des abonnements doit être créée avec le fichier SQL fourni avec cette version. L’administrateur doit également être déclaré dans Supabase.</p></div>`;return;}
   if(state.admin){await renderAdmin(root);return;}
-  const sub=state.subscription, trial=state.trial;
-  let accessLabel=trial?`<p class="ok"><b>Période d’essai gratuite de 24 heures en cours.</b></p><p>Votre essai expire le ${new Date(trial.ends_at).toLocaleString('fr-FR')}.</p>`:state.active?`<p class="ok"><b>Abonnement actif</b></p><p>Formule : ${sub.plan==='annual'?'Annuel':'Mensuel'} · Expire le ${fmt(sub.ends_at)}</p>`:`<p class="warn"><b>${sub?.status==='pending'?'Votre demande est en attente de validation.':'Votre période d’essai est terminée ou aucun abonnement actif.'}</b></p>`;
+  const sub=state.subscription, trial=state.trial, config=state.config||DEFAULTS;
+  const MONTHLY=Number(config.monthly_price||99), ANNUAL=Number(config.annual_price||999);
+  let accessLabel=trial?`<p class="ok"><b>Période d’essai gratuite de ${Number(config.trial_hours||24)} heures en cours.</b></p><p>Votre essai expire le ${new Date(trial.ends_at).toLocaleString('fr-FR')}.</p>`:state.paid?`<p class="ok"><b>Abonnement actif</b></p><p>Formule : ${sub.plan==='annual'?'Annuel':'Mensuel'} · Expire le ${fmt(sub.ends_at)}</p>`:`<p class="ok"><b>Forfait gratuit actif — fonctionnalités limitées.</b></p><p>Votre période d’essai est terminée. Vous pouvez continuer avec les limites gratuites ou choisir un abonnement.</p><p>Limites : ${config.limits.invoices} factures · ${config.limits.delivery} bons de livraison · ${config.limits.credit_notes} avoirs · ${config.limits.stock} articles en stock · ${config.limits.clients} clients · ${config.limits.companies} entreprises.</p>`;
   let bank={}; try { const b=await api('/rest/v1/app_payment_settings?select=account_holder,bank_name,rib,iban,instructions&id=eq.true&limit=1'); bank=b?.[0]||{}; } catch {}
   root.innerHTML=`<div class="card"><h3>Votre accès Facturation</h3>${accessLabel}<p>Après la période d’essai, choisissez une formule et effectuez un virement bancaire. L’accès sera activé après vérification du reçu.</p></div>
   <div class="stats"><div class="stat"><span>Abonnement mensuel</span><b>${money(MONTHLY)}</b><span>30 jours après validation</span></div><div class="stat"><span>Abonnement annuel</span><b>${money(ANNUAL)}</b><span>365 jours après validation</span></div></div>
   <div class="card"><h3>Coordonnées bancaires</h3>${bank.account_holder?`<p><b>Titulaire :</b> ${esc(bank.account_holder)}</p>`:''}${bank.bank_name?`<p><b>Banque :</b> ${esc(bank.bank_name)}</p>`:''}${bank.rib?`<p><b>RIB :</b> <code>${esc(bank.rib)}</code></p>`:''}${bank.iban?`<p><b>IBAN :</b> <code>${esc(bank.iban)}</code></p>`:''}${bank.instructions?`<p>${esc(bank.instructions)}</p>`:''}${!bank.account_holder&&!bank.bank_name&&!bank.rib&&!bank.iban?'<p>Les coordonnées bancaires seront ajoutées prochainement.</p>':''}</div>
-  <form class="card" id="payform"><h3>Envoyer une preuve de virement</h3><div class="fg"><div><label>Formule</label><select id="plan"><option value="monthly">Mensuel — 99 DH</option><option value="annual">Annuel — 999 DH</option></select></div><div class="full"><label>Référence / Nom sur le reçu (facultatif)</label><input id="reference" maxlength="120" placeholder="Référence de transaction"></div><div class="full"><label>Photo du reçu (JPG, PNG ou PDF, 5 Mo maximum)</label><input id="proof" type="file" accept="image/jpeg,image/png,application/pdf" required></div></div><p class="err" id="payerr" role="alert"></p><button class="btn p" id="paysend">Envoyer pour validation</button></form>
+  <form class="card" id="payform"><h3>Envoyer une preuve de virement</h3><div class="fg"><div><label>Formule</label><select id="plan"><option value="monthly">Mensuel — ${MONTHLY} DH</option><option value="annual">Annuel — ${ANNUAL} DH</option></select></div><div class="full"><label>Référence / Nom sur le reçu (facultatif)</label><input id="reference" maxlength="120" placeholder="Référence de transaction"></div><div class="full"><label>Photo du reçu (JPG, PNG ou PDF, 5 Mo maximum)</label><input id="proof" type="file" accept="image/jpeg,image/png,application/pdf" required></div></div><p class="err" id="payerr" role="alert"></p><button class="btn p" id="paysend">Envoyer pour validation</button></form>
   <div class="card"><h3>Historique de vos demandes</h3><div id="myrequests">Chargement…</div></div>`;
   root.querySelector('#payform').onsubmit=async e=>{e.preventDefault();const err=root.querySelector('#payerr'),btn=root.querySelector('#paysend');err.textContent='';const file=root.querySelector('#proof').files[0];if(!file)return;if(file.size>5*1024*1024){err.textContent='Le fichier dépasse 5 Mo.';return;}if(!['image/jpeg','image/png','application/pdf'].includes(file.type)){err.textContent='Format non accepté.';return;}btn.disabled=true;try{
     const c=cfg(),uid=c.userId;if(!uid)throw new Error('Identifiant du compte introuvable. Reconnectez-vous.');
@@ -59,9 +62,18 @@ export async function renderSubscriptions(root){
 }
 async function paintRequests(root){try{const rows=await api('/rest/v1/payment_requests?select=id,plan,amount_dh,payment_method,status,created_at,admin_note&order=created_at.desc&limit=20');const el=root.querySelector('#myrequests');if(!el)return;el.innerHTML=rows.length?`<div class="tw"><table><thead><tr><th>Date</th><th>Formule</th><th>Montant</th><th>Mode</th><th>Statut</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${fmt(x.created_at)}</td><td>${x.plan==='annual'?'Annuel':'Mensuel'}</td><td>${money(x.amount_dh)}</td><td>Virement bancaire</td><td>${x.status==='approved'?'<span class="ok">Validé</span>':x.status==='rejected'?'<span class="warn">Refusé</span>':'En attente'}</td></tr>`).join('')}</tbody></table></div>`:'Aucune demande pour le moment.';}catch(e){const el=root.querySelector('#myrequests');if(el)el.textContent=e.message;}}
 async function renderAdmin(root){
-  root.innerHTML='<div class="card"><h3>Administration des abonnements</h3><p>Chargement des demandes…</p></div>';
-  try{const rows=await api('/rest/v1/payment_requests?select=id,user_id,plan,amount_dh,payment_method,reference,proof_path,status,created_at,admin_note&order=created_at.desc&limit=100');
-    root.innerHTML=`<div class="card"><h3>Administration — Abonnements</h3><p>Tarifs : mensuel 99 DH · annuel 999 DH. Vérifiez chaque reçu avant validation.</p><div class="stats"><div class="stat"><span>Demandes</span><b>${rows.length}</b></div><div class="stat"><span>En attente</span><b>${rows.filter(x=>x.status==='pending').length}</b></div><div class="stat"><span>Validées</span><b>${rows.filter(x=>x.status==='approved').length}</b></div></div></div><div id="adminrows"></div>`;
+  root.innerHTML='<div class="card"><h3>Administration</h3><p>Chargement des paramètres…</p></div>';
+  try{const [rows,cfg]=await Promise.all([api('/rest/v1/payment_requests?select=id,user_id,plan,amount_dh,payment_method,reference,proof_path,status,created_at,admin_note&order=created_at.desc&limit=100'),billingConfig(true)]);
+    const lim=cfg.limits||DEFAULTS.limits;
+    root.innerHTML=`<div class="card"><h3>Paramètres des forfaits</h3><p>Modifiez ici les tarifs, la durée d’essai et les quotas du forfait gratuit.</p><form id="billingform"><div class="fg">
+    <div><label>Prix mensuel (DH)</label><input id="monthly_price" type="number" min="1" required value="${Number(cfg.monthly_price)}"></div><div><label>Prix annuel (DH)</label><input id="annual_price" type="number" min="1" required value="${Number(cfg.annual_price)}"></div>
+    <div><label>Durée d’essai (heures)</label><input id="trial_hours" type="number" min="0" max="8760" required value="${Number(cfg.trial_hours)}"></div><div></div>
+    <div><label>Factures gratuites</label><input id="lim_invoices" type="number" min="0" value="${Number(lim.invoices)}"></div><div><label>Bons de livraison</label><input id="lim_delivery" type="number" min="0" value="${Number(lim.delivery)}"></div>
+    <div><label>Factures avoir</label><input id="lim_credit_notes" type="number" min="0" value="${Number(lim.credit_notes)}"></div><div><label>Articles en stock</label><input id="lim_stock" type="number" min="0" value="${Number(lim.stock)}"></div>
+    <div><label>Clients</label><input id="lim_clients" type="number" min="0" value="${Number(lim.clients)}"></div><div><label>Entreprises</label><input id="lim_companies" type="number" min="0" value="${Number(lim.companies)}"></div>
+    </div><p class="err" id="billingerr"></p><button class="btn p">Enregistrer les paramètres</button></form></div>
+    <div class="card"><h3>Demandes de paiement</h3><p>Vérifiez chaque reçu avant validation.</p><div class="stats"><div class="stat"><span>Demandes</span><b>${rows.length}</b></div><div class="stat"><span>En attente</span><b>${rows.filter(x=>x.status==='pending').length}</b></div><div class="stat"><span>Validées</span><b>${rows.filter(x=>x.status==='approved').length}</b></div></div></div><div id="adminrows"></div>`;
+    root.querySelector('#billingform').onsubmit=async e=>{e.preventDefault();const val=id=>Number(root.querySelector('#'+id).value);const next={monthly_price:val('monthly_price'),annual_price:val('annual_price'),trial_hours:val('trial_hours'),limits:{invoices:val('lim_invoices'),delivery:val('lim_delivery'),credit_notes:val('lim_credit_notes'),stock:val('lim_stock'),clients:val('lim_clients'),companies:val('lim_companies')}};const err=root.querySelector('#billingerr');try{if(next.monthly_price<1||next.annual_price<1||next.trial_hours<0||Object.values(next.limits).some(x=>x<0||!Number.isInteger(x)))throw new Error('Vérifiez les valeurs : les limites doivent être des nombres entiers positifs ou nuls.');await api('/rest/v1/app_billing_config?id=eq.true',{method:'PATCH',headers:{'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(next)});invalidateBillingConfig();toast('Paramètres enregistrés.');await renderAdmin(root);}catch(x){err.textContent=x.message;}};
     const box=root.querySelector('#adminrows');
     if(!rows.length){box.innerHTML='<div class="card empty">Aucune demande reçue.</div>';return;}
     for(const x of rows){let proof='';try{const signed=await api('/storage/v1/object/sign/payment-proofs/'+x.proof_path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expiresIn:600})});proof=SB_URL+'/storage/v1'+signed.signedURL;}catch{}

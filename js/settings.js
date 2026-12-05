@@ -1,6 +1,7 @@
 import * as db from './database.js';
 import { toast, confirmDlg, esc } from './ui.js';
 import { registerLogos } from './pdf-generator.js';
+import { renderLockCard } from './lock.js';
 import { APP_VERSION } from './version.js';
 import { DEFAULT_LEGAL, getLegal, getCity, getDelai, getDateOpts, dateSelectsHTML, getModel, modelSelectHTML, getShowPeriod } from './invoices.js';
 // Mentions légales et ville (« Fait à … »). Les factures déjà créées gardent leur texte d'origine.
@@ -33,6 +34,7 @@ export async function renderSettings(root) {
     root.querySelector('#lglist').innerHTML = l.length ? l.map(x => `<div class="barrow" style="gap:12px;margin:6px 0"><img src="data:image/jpeg;base64,${x.data}" alt="" style="height:44px;border:1px solid var(--line);border-radius:4px;background:#fff"><span style="flex:1">${esc(x.name)}</span><button class="btn s d" data-del="${esc(x.id)}">Supprimer</button></div>`).join('') : '<p style="color:var(--muted)">Aucun logo ajouté.</p>';
   };
   await drawLogos();
+  root.insertAdjacentHTML('beforeend', '<div id="lkcard"></div>'); renderLockCard(root.querySelector('#lkcard'));
   root.querySelector('#lglist').onclick = async e => {
     const id = e.target.closest('[data-del]')?.dataset.del; if (!id) return;
     if (!(await confirmDlg("Supprimer ce logo ? Les factures qui l'utilisent seront imprimées sans logo.", 'Supprimer'))) return;

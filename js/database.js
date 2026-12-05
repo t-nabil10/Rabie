@@ -1,3 +1,4 @@
+import { assertCreateAllowed } from './plan-limits.js';
 // Couche IndexedDB. Chaque écriture "normale" incrémente la révision locale
 // (meta/revision) et marque les données comme non sauvegardées (meta/dirty) :
 // github-backup.js et restore-manager.js s'appuieront dessus (lot 3).
@@ -117,6 +118,10 @@ async function touch() {
 }
 
 export async function put(store, rec, { silent = false } = {}) {
+  if (['entrepreneurs','clients','invoices','bl','articles'].includes(store)) {
+    const isNew = !rec.id || !(await get(store, rec.id));
+    if (isNew) { const rows = await getAll(store); const count = store === 'invoices' ? rows.filter(x => (rec.kind === 'avoir' ? x.kind === 'avoir' : x.kind !== 'avoir')).length : rows.length; await assertCreateAllowed(store, count, rec); }
+  }
   if (!KEYED.has(store) && !rec.id) { rec.id = crypto.randomUUID(); rec.createdAt = new Date().toISOString(); }
   rec.updatedAt = new Date().toISOString();
   await tx(store, 'readwrite', o => o.put(rec));

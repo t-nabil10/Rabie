@@ -22,7 +22,7 @@ export async function renderCommercial(root) {
   const pf = takePrefill(), delai = await getDelai(); let editInv = null, bl = null;
   if (pf?.mode === 'edit') editInv = await db.get('invoices', pf.id); if (pf?.mode === 'bl') bl = await db.get('bl', pf.id);
   root.innerHTML = `<form class="card" id="f">${editInv ? `<div class="card" style="background:#fff8e6"><b>Modification de la facture ${esc(editInv.number)}</b> — le numéro et les paiements enregistrés sont conservés ; l'ancien montant est gardé dans l'historique des modifications.</div>` : ''}${bl ? `<div class="card" style="background:#eef6ff"><b>Facturation du bon de livraison ${esc(bl.number)}</b> — la sortie de stock a déjà été faite à la livraison (case décochée). Complétez les prix si besoin.</div>` : ''}<div class="fg">
-    <div><label for="e">Émetteur (entreprise)</label><select id="e">${es.map(e => `<option value="${e.id}">${esc(full(e))}</option>`).join('')}</select></div>
+    <div><label for="e">Entreprise (entreprise)</label><select id="e">${es.map(e => `<option value="${e.id}">${esc(full(e))}</option>`).join('')}</select></div>
     <div><label for="c">Client</label><select id="c">${cs.map(c => `<option value="${c.id}">${esc(c.nom)}</option>`).join('')}</select></div>
     <div><label for="d">Date de facture</label><input id="d" type="date" value="${today()}" required></div>
     <div><label for="x">TVA</label><select id="x"><option value="tva">Soumis à TVA (taux par article)</option><option value="exo">Exonéré de TVA (auto-entrepreneur)</option></select></div>

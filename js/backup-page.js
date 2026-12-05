@@ -21,19 +21,36 @@ export async function renderBackup(root) {
   <div class="card"><h3>Sauvegarde manuelle</h3><div class="bar"><button class="btn" id="exp">Exporter tout en JSON</button><button class="btn" id="imp">Importer un fichier JSON</button><input type="file" id="file" accept=".json,application/json" hidden></div></div>
   <div class="card"><h3>Historique</h3><div id="logs"></div></div>`;
   const $ = id => root.querySelector('#' + id);
+  const LOG_KEEP_MS = 2 * 24 * 60 * 60 * 1000, LOG_PAGE_SIZE = 10;
+  let backupPage = 1, restorePage = 1;
   renderSyncCard($('sbcard'));
   const LBL = { saved: 'Sauvegardé', saving: 'Sauvegarde en cours…', pending: 'En attente', error: 'Erreur de sauvegarde', disabled: 'Sauvegarde GitHub non configurée' };
 
   async function paint() {
-    if (!root.isConnected) return; const s = gh.getStatus();
+    if (!root.isConnected) return;
+    // Nettoyage automatique des journaux de sauvegarde/restauration de plus de 48 h.
+    const cutoff = Date.now() - LOG_KEEP_MS;
+    for (const store of ['backupLog', 'restoreLog']) {
+      const old = (await db.getAll(store)).filter(x => { const t = Date.parse(x.at || ''); return !Number.isFinite(t) || t < cutoff; });
+      for (const row of old) if (row.id) await db.del(store, row.id, { silent: true });
+    }
+    const s = gh.getStatus();
     $('st').textContent = `${LBL[s.state]}${s.state === 'pending' || s.state === 'error' ? ' — ' + s.msg : ''}`;
     const lb = await db.getMeta('lastBackup'), lr = await db.getMeta('lastRestore');
     $('meta').textContent = `Dernière sauvegarde réussie : ${lb ? rm.fmt(lb.at) : 'aucune'} · Dernière restauration : ${lr ? rm.fmt(lr.at) + ' (' + lr.source + ')' : 'aucune'}`;
     $('undo').hidden = !(await db.getMeta('safety'));
-    const bl = (await db.getAll('backupLog')).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12), rl = (await db.getAll('restoreLog')).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
-    $('logs').innerHTML = `<b>Sauvegardes</b><div class="tw"><table style="min-width:0"><tbody>${bl.map(l => `<tr><td>${rm.fmt(l.at)}</td><td class="${l.ok ? 'ok' : 'warn'}">${l.ok ? 'OK — ' + esc(l.name) : 'Échec — ' + esc(l.error)}</td></tr>`).join('') || '<tr><td>Aucune</td></tr>'}</tbody></table></div>
-      <p><b>Restaurations</b></p><div class="tw"><table style="min-width:0"><tbody>${rl.map(l => `<tr><td>${rm.fmt(l.at)}</td><td>${esc(l.source)} — sauvegarde du ${rm.fmt(l.backupDate)}</td></tr>`).join('') || '<tr><td>Aucune</td></tr>'}</tbody></table></div>`;
+    const bl = (await db.getAll('backupLog')).sort((a, b) => b.at.localeCompare(a.at));
+    const rl = (await db.getAll('restoreLog')).sort((a, b) => b.at.localeCompare(a.at));
+    const bp = Math.max(1, Math.ceil(bl.length / LOG_PAGE_SIZE)), rp = Math.max(1, Math.ceil(rl.length / LOG_PAGE_SIZE));
+    backupPage = Math.min(backupPage, bp); restorePage = Math.min(restorePage, rp);
+    const bvis = bl.slice((backupPage - 1) * LOG_PAGE_SIZE, backupPage * LOG_PAGE_SIZE);
+    const rvis = rl.slice((restorePage - 1) * LOG_PAGE_SIZE, restorePage * LOG_PAGE_SIZE);
+    const pager = (kind, current, pages, total) => `<div class="bar" style="justify-content:center;align-items:center"><button class="btn s" data-log-prev="${kind}" ${current <= 1 ? 'disabled' : ''}>Précédent</button><span style="color:var(--muted)">Page ${current} / ${pages} · ${total} entrées</span><button class="btn s" data-log-next="${kind}" ${current >= pages ? 'disabled' : ''}>Suivant</button></div>`;
+    $('logs').innerHTML = `<b>Sauvegardes</b><div class="tw"><table style="min-width:0"><tbody>${bvis.map(l => `<tr><td>${rm.fmt(l.at)}</td><td class="${l.ok ? 'ok' : 'warn'}">${l.ok ? 'OK — ' + esc(l.name) : 'Échec — ' + esc(l.error)}</td></tr>`).join('') || '<tr><td>Aucune</td></tr>'}</tbody></table></div>${pager('backup', backupPage, bp, bl.length)}
+      <p><b>Restaurations</b></p><div class="tw"><table style="min-width:0"><tbody>${rvis.map(l => `<tr><td>${rm.fmt(l.at)}</td><td>${esc(l.source)} — sauvegarde du ${rm.fmt(l.backupDate)}</td></tr>`).join('') || '<tr><td>Aucune</td></tr>'}</tbody></table></div>${pager('restore', restorePage, rp, rl.length)}
+      <p style="font-size:12px;color:var(--muted)">Les journaux de sauvegarde et de restauration sont conservés pendant 48 heures, puis supprimés automatiquement. Les fichiers de sauvegarde et vos données ne sont pas supprimés.</p>`;
   }
+  $('logs').addEventListener('click', e => { const prev = e.target.closest('[data-log-prev]')?.dataset.logPrev, next = e.target.closest('[data-log-next]')?.dataset.logNext; if (prev === 'backup') backupPage = Math.max(1, backupPage - 1); if (next === 'backup') backupPage += 1; if (prev === 'restore') restorePage = Math.max(1, restorePage - 1); if (next === 'restore') restorePage += 1; if (prev || next) paint(); });
   const on = () => root.isConnected ? paint() : (removeEventListener('backup-status', on), removeEventListener('data-restored', on));
   addEventListener('backup-status', on); addEventListener('data-restored', on); paint();
 

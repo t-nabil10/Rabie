@@ -9,10 +9,10 @@ export const renderGroups = createModule({
   searchKeys: ['description'],
   fields: [
     { key: 'description', label: 'Description', required: true, list: true, full: true },
-    { key: 'entrepreneurId', label: 'Entrepreneur concerné', required: true, list: true,
+    { key: 'entrepreneurId', label: 'Entreprise concernée', required: true, list: true,
       options: async () => {
         const e = (await db.getAll('entrepreneurs')).sort((a, b) => a.nom.localeCompare(b.nom));
-        return e.length ? e.map(x => ({ v: x.id, l: `${x.nom} ${x.prenom}` })) : [{ v: '', l: '— Créez d\'abord un entrepreneur —' }];
+        return e.length ? e.map(x => ({ v: x.id, l: `${x.nom} ${x.prenom}` })) : [{ v: '', l: '— Créez d\'abord une entreprise —' }];
       } },
     { key: 'clientId', label: 'Client par défaut (génération en masse)', list: true,
       options: async () => [{ v: '', l: '— Aucun —' }, ...(await db.getAll('clients')).sort((a, b) => a.nom.localeCompare(b.nom)).map(c => ({ v: c.id, l: c.nom }))] },

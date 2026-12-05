@@ -23,7 +23,7 @@ export async function createBL({ e, c, date, lines, observations, logoId, stockO
 export async function renderBL(root) {
   const list = async () => {
     const bls = (await db.getAll('bl')).sort((a, b) => b.date.localeCompare(a.date) || b.number.localeCompare(a.number));
-    root.innerHTML = `<div class="bar"><button class="btn p" id="nb">Nouveau bon de livraison</button></div><div class="tw">${bls.length ? `<table style="min-width:820px"><thead><tr><th>N°</th><th>Date</th><th>Émetteur</th><th>Client</th><th>Lignes</th><th>Statut</th><th></th></tr></thead><tbody>${bls.map(b => `<tr><td>${esc(b.number)}</td><td>${fmtDate(b.date)}</td><td>${esc(full(b.entrepreneur))}</td><td>${esc(b.client.nom)}</td><td>${b.lines.length}</td><td class="${b.factureNumero ? 'ok' : ''}">${b.factureNumero ? 'Facturé : ' + esc(b.factureNumero) : 'À facturer'}</td>
+    root.innerHTML = `<div class="bar"><button class="btn p" id="nb">Nouveau bon de livraison</button></div><div class="tw">${bls.length ? `<table style="min-width:820px"><thead><tr><th>N°</th><th>Date</th><th>Entreprise</th><th>Client</th><th>Lignes</th><th>Statut</th><th></th></tr></thead><tbody>${bls.map(b => `<tr><td>${esc(b.number)}</td><td>${fmtDate(b.date)}</td><td>${esc(full(b.entrepreneur))}</td><td>${esc(b.client.nom)}</td><td>${b.lines.length}</td><td class="${b.factureNumero ? 'ok' : ''}">${b.factureNumero ? 'Facturé : ' + esc(b.factureNumero) : 'À facturer'}</td>
       <td class="act"><button class="btn s" data-v="${b.id}">Consulter</button> ${b.factureNumero ? '' : `<button class="btn s" data-f="${b.id}">Facturer</button> `}<button class="btn s d" data-d="${b.id}">Supprimer</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Aucun bon de livraison. Cliquez sur « Nouveau bon de livraison ».</div>'}</div>`;
     root.querySelector('#nb').onclick = form;
     root.querySelector('.tw').onclick = async e => {
@@ -41,7 +41,7 @@ export async function renderBL(root) {
     const es = (await db.getAll('entrepreneurs')).sort((a, b) => full(a).localeCompare(full(b))), cs = (await db.getAll('clients')).sort((a, b) => a.nom.localeCompare(b.nom));
     if (!es.length || !cs.length) return toast("Créez d'abord au moins une entreprise et un client.", true);
     const logos = (await db.get('settings', 'logos'))?.value || [], arts = (await db.getAll('articles')).sort((a, b) => a.designation.localeCompare(b.designation)), sm = await stockMap();
-    root.innerHTML = `<form class="card" id="f"><div class="fg"><div><label for="e">Émetteur</label><select id="e">${es.map(e => `<option value="${e.id}">${esc(full(e))}</option>`).join('')}</select></div>
+    root.innerHTML = `<form class="card" id="f"><div class="fg"><div><label for="e">Entreprise</label><select id="e">${es.map(e => `<option value="${e.id}">${esc(full(e))}</option>`).join('')}</select></div>
       <div><label for="c">Client</label><select id="c">${cs.map(c => `<option value="${c.id}">${esc(c.nom)}</option>`).join('')}</select></div><div><label for="d">Date de livraison</label><input id="d" type="date" value="${today()}" required></div>
       <div><label for="lg">Logo</label><select id="lg">${logos.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('')}<option value="ae">Logo auto-entrepreneur</option><option value="none">Aucun logo</option></select></div>
       ${arts.length ? '<div class="full"><label class="chk"><input type="checkbox" id="sk" checked> Sortir automatiquement du stock les articles du catalogue</label></div>' : ''}

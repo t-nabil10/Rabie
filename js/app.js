@@ -17,6 +17,8 @@ import { initBackupEngine, getStatus } from './github-backup.js';
 import { startupCheck } from './restore-manager.js';
 import { initSync, getSbStatus, sbConnected, hhmm } from './supabase-sync.js';
 import { renderSubscriptions, accessState } from './subscriptions.js';
+import { initLock, lockEnabled, lockNow } from './lock.js';
+initLock(); // verrouille AVANT tout affichage de données si un code PIN est défini
 
 const ROUTES = {
   dashboard: ['Tableau de bord', renderDashboard],
@@ -118,6 +120,9 @@ function bkState() {
 addEventListener('data-restored', async () => registerLogos((await dbGet('settings', 'logos'))?.value)); addEventListener('sync-needed', () => startupCheck()); addEventListener('backup-status', bkState); addEventListener('data-restored', route); bkState();
 addEventListener('online', () => { netState(); startupCheck(); }); addEventListener('offline', () => { netState(); bkState(); });
 addEventListener('sb-status', hdrState);
+const lockBtn = document.getElementById('lockbtn');
+const syncLockBtn = () => { lockBtn.hidden = !lockEnabled(); };
+lockBtn.onclick = lockNow; addEventListener('lock-config', syncLockBtn); syncLockBtn();
 // Une fusion venue d'un autre appareil a modifié les données : on rafraîchit la page, mais jamais pendant une saisie ou une fenêtre ouverte.
 let pendingRender = false;
 const typing = () => !!document.querySelector('.ov') || (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '') && view.contains(document.activeElement));

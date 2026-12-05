@@ -1,7 +1,8 @@
 import * as db from './database.js';
 import { esc, toast } from './ui.js';
 import { MONTHS, makeDrafts, dupKey, fmtMAD, fmtDate, monthsRange, parseMonth, pad } from './invoice-logic.js';
-import { createInvoices, showPdf, getDateOpts, dateSelectsHTML, getModel, modelSelectHTML } from './invoices.js';
+import { createInvoices, showPdf, downloadPdf, markSent, getDateOpts, dateSelectsHTML, getModel, modelSelectHTML } from './invoices.js';
+import { sortDocs, assembledName, groupByEntreprise, totalOf, zipFilesPerEntreprise, saveZip } from './pdf-assemble.js';
 
 const nowMonth = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
 const full = e => `${e.nom} ${e.prenom}`.trim();
@@ -74,17 +75,29 @@ export async function renderMass(root) {
       for (const d of makeDrafts(e, c, g, yy, mm, { dateMi: $('dm').value, dateFin: $('df').value })) rows.push({ d, g, e, c, status: existing.has(dupKey(d)) ? 'doublon' : 'nouvelle' });
     }
     const news = rows.filter(r => r.status === 'nouvelle'), total = news.reduce((s, r) => s + r.d.montant, 0);
-    $('recap').innerHTML = `<div class="card"><h3>2. Récapitulatif</h3><div class="tw"><table><thead><tr><th>Entreprise</th><th>Groupe</th><th>Client</th><th>Période</th><th>Montant</th><th>Statut</th></tr></thead><tbody>` +
+    const byE = new Map(); for (const r of rows) { const x = byE.get(r.e.id) || { name: full(r.e), nouv: 0, dup: 0, sans: 0, total: 0 }; if (r.status === 'nouvelle') { x.nouv++; x.total += r.d.montant; } else if (r.status === 'doublon') x.dup++; else x.sans++; byE.set(r.e.id, x); }
+    const nDup = rows.filter(r => r.status === 'doublon').length, nSans = rows.filter(r => r.status === 'sans client').length;
+    const summary = `<div class="tw" style="margin-bottom:12px"><table style="min-width:0"><thead><tr><th>Entreprise</th><th style="text-align:right">À créer</th><th style="text-align:right">Doublons ignorés</th><th style="text-align:right">Sans client</th><th style="text-align:right">Total (MAD)</th></tr></thead><tbody>${[...byE.values()].sort((a, b) => a.name.localeCompare(b.name)).map(x => `<tr><td>${esc(x.name)}</td><td style="text-align:right">${x.nouv}</td><td style="text-align:right" class="${x.dup ? 'warn' : ''}">${x.dup}</td><td style="text-align:right" class="${x.sans ? 'warn' : ''}">${x.sans}</td><td style="text-align:right">${fmtMAD(x.total)}</td></tr>`).join('')}<tr><th>Total</th><th style="text-align:right">${news.length}</th><th style="text-align:right">${nDup}</th><th style="text-align:right">${nSans}</th><th style="text-align:right">${fmtMAD(total)}</th></tr></tbody></table></div>`;
+    $('recap').innerHTML = `<div class="card"><h3>2. Récapitulatif</h3><p style="margin-top:0;color:var(--muted)">Vérifiez avant de générer : rien n'est créé tant que vous ne validez pas.</p>${summary}<details><summary>Détail facture par facture (${rows.length})</summary><div class="tw" style="margin-top:8px"><table><thead><tr><th>Entreprise</th><th>Groupe</th><th>Client</th><th>Période</th><th>Montant</th><th>Statut</th></tr></thead><tbody>` +
       rows.map(r => r.d ? `<tr><td>${esc(full(r.e))}</td><td>${esc(r.g.description)}</td><td>${esc(r.c.nom)}</td><td>${fmtDate(r.d.periodStart)} → ${fmtDate(r.d.periodEnd)}</td><td>${fmtMAD(r.d.montant)}</td><td class="${r.status === 'nouvelle' ? 'ok' : 'warn'}">${r.status === 'nouvelle' ? 'Nouvelle' : 'Doublon — ignorée'}</td></tr>`
         : `<tr><td>${esc(full(r.e))}</td><td>${esc(r.g.description)}</td><td>—</td><td>${MONTHS[r.mm - 1]} ${r.yy}</td><td></td><td class="warn">Ignoré : aucun client défini sur le groupe</td></tr>`).join('') +
-      `</tbody></table></div><p><b>${news.length}</b> facture(s) à créer — total <b>${fmtMAD(total)} MAD</b></p>
+      `</tbody></table></div></details><p><b>${news.length}</b> facture(s) à créer — total <b>${fmtMAD(total)} MAD</b></p>
       <div class="foot"><button class="btn p" id="go" ${news.length ? '' : 'disabled'}>Valider et générer ${news.length} facture(s)</button></div></div>`;
     const go = $('go'); if (!go) return;
     go.onclick = async () => {
       go.disabled = true;
       const { created, skipped } = await createInvoices(news.map(r => r.d), { model: $('md').value });
-      $('recap').innerHTML = `<div class="card"><p class="ok"><b>${created.length}</b> facture(s) créée(s)${skipped.length ? `, ${skipped.length} doublon(s) ignoré(s)` : ''}. Retrouvez-les dans l'<a href="#historique">historique</a>.</p></div>`;
-      if (created.length) showPdf(created, `factures_${$('m').value}_${created.length}.pdf`);
+      if (!created.length) { $('recap').innerHTML = `<div class="card"><p class="warn">Aucune facture créée : elles existent déjà pour cette période.</p></div>`; return; }
+      const grp = groupByEntreprise(created);
+      $('recap').innerHTML = `<div class="card"><p class="ok" style="margin-top:0"><b>${created.length}</b> facture(s) créée(s) pour <b>${grp.length}</b> entreprise(s) — total <b>${fmtMAD(totalOf(created))} MAD</b>${skipped.length ? `, ${skipped.length} doublon(s) ignoré(s)` : ''}.</p>
+        <div class="tw"><table style="min-width:0"><thead><tr><th>Entreprise</th><th style="text-align:right">Factures</th><th style="text-align:right">Total (MAD)</th></tr></thead><tbody>${grp.map(([, g]) => `<tr><td>${esc(g.name)}</td><td style="text-align:right">${g.invs.length}</td><td style="text-align:right">${fmtMAD(totalOf(g.invs))}</td></tr>`).join('')}</tbody></table></div>
+        <div class="bar" style="margin-top:12px"><button class="btn p" id="dlall">Télécharger tout (un PDF assemblé par entreprise)</button><button class="btn" id="dlzip">ZIP : un PDF par entreprise</button><button class="btn" id="prev">Aperçu</button><button class="btn" id="sent">Marquer toutes comme envoyées</button></div>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:0">Fichier : <b>${esc(assembledName(created))}</b> — les factures sont classées par entreprise, puis par date et numéro. Retrouvez-les aussi dans l'<a href="#historique">historique</a>.</p></div>`;
+      const busy = async (btn, fn) => { const t = btn.textContent; btn.disabled = true; btn.textContent = 'Préparation…'; await new Promise(r => setTimeout(r, 30)); try { fn(); } catch (e) { toast('Erreur : ' + e.message, true); } btn.textContent = t; btn.disabled = false; };
+      $('dlall').onclick = e => busy(e.target, () => downloadPdf(sortDocs(created), assembledName(created)));
+      $('dlzip').onclick = e => busy(e.target, () => saveZip(assembledName(created, 'zip'), zipFilesPerEntreprise(created)));
+      $('prev').onclick = () => showPdf(sortDocs(created), assembledName(created));
+      $('sent').onclick = async e => { e.target.disabled = true; await markSent(created, 'manuel'); toast(`${created.length} facture(s) marquée(s) envoyée(s).`); e.target.textContent = 'Marquées envoyées ✓'; };
     };
   };
 }

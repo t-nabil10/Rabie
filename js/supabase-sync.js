@@ -205,6 +205,12 @@ export async function login(email, password) {
   // Redémarrage propre : toutes les pages et sauvegardes utiliseront la base de ce compte.
   location.reload();
 }
+// Vérifie le mot de passe du compte (sans ouvrir de session) : sert à réinitialiser le code PIN oublié.
+export async function verifyPassword(password) {
+  const r = await fetch(SB_URL + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: cfg.email, password }) });
+  if (!r.ok) throw await err(r, 'mot de passe incorrect');
+  return true;
+}
 export function logout() { cfg.access = cfg.refresh = ''; cfg.exp = 0; cfg.userId = ''; save(); rtStop(); setSt('off'); location.hash = '#abonnements'; location.reload(); }
 export function setAuto(on) { cfg.sync = !!on; save(); if (on) { rtConnect(); syncNow(true); } else { rtStop(); setSt('off'); } dispatchEvent(new CustomEvent('sb-status')); }
 

@@ -15,7 +15,7 @@ export const getDelai = async () => { const v = (await db.get('settings', 'delai
 export const getCity = async () => (await db.get('settings', 'city'))?.value || 'Casablanca';
 export const getLegal = async () => (await db.get('settings', 'legal'))?.value ?? DEFAULT_LEGAL;
 
-// Crée les factures : ignore les doublons, attribue des numéros chronologiques par entrepreneur et par mois.
+// Crée les factures : ignore les doublons, attribue des numéros chronologiques par entreprise et par mois.
 // Le compteur est écrit AVANT la facture : un numéro attribué n'est jamais réutilisé, même après suppression.
 export async function createInvoices(drafts, { model } = {}) {
   model = model || await getModel(); const showPeriod = await getShowPeriod(), delai = await getDelai();
@@ -43,10 +43,15 @@ export async function deleteInvoices(invs) {
 }
 export const deleteInvoice = inv => deleteInvoices([inv]);
 
+// Statut « envoyée » : { at, via } posé sur la facture (ou le BL). Synchronisé comme le reste des données.
+const storeOf = inv => inv.kind === 'bl' ? 'bl' : 'invoices';
+export async function markSent(invs, via = 'manuel') { const at = new Date().toISOString(); for (const i of invs) await db.put(storeOf(i), { ...i, envoyee: { at, via } }); }
+export async function unmarkSent(invs) { for (const i of invs) { const { envoyee, ...rest } = i; await db.put(storeOf(i), rest); } }
+
 export const pdfBlob = invs => new Blob([renderInvoices(invs)], { type: 'application/pdf' });
 export const downloadPdf = (invs, name) => download(name, pdfBlob(invs), 'application/pdf');
 
-export function showPdf(invs, name) {
+export function showPdf(invs, name, { onSent } = {}) {
   const blob = pdfBlob(invs), url = URL.createObjectURL(blob), one = invs.length === 1 ? invs[0] : null;
   const m = modal(invs.length > 1 ? `Aperçu — ${invs.length} documents` : `Aperçu — ${invs[0].number}`,
     `<iframe src="${url}" title="Aperçu PDF" style="width:100%;height:62vh;border:1px solid var(--line)"></iframe>
@@ -56,13 +61,23 @@ export function showPdf(invs, name) {
   m.el.style.maxWidth = '860px';
   if (one) m.el.querySelector('#shr').onclick = async () => {
     const file = new File([blob], name, { type: 'application/pdf' });
-    try { if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: one.number, text: shareMessage(one) }); else toast("Le partage direct n'est pas disponible ici : téléchargez le PDF puis envoyez-le (WhatsApp / e-mail).", true); }
+    try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: one.number, text: shareMessage(one) }); await markSent([one], 'partage'); toast('Partagé : document marqué « envoyé ».'); onSent?.(); } else toast("Le partage direct n'est pas disponible ici : téléchargez le PDF puis envoyez-le (WhatsApp / e-mail).", true); }
     catch (e) { if (e.name !== 'AbortError') toast('Partage impossible : ' + e.message, true); }
   };
+  if (one) for (const [id, via] of [['wa', 'whatsapp'], ['ml', 'email']]) m.el.querySelector('#' + id).addEventListener('click', async () => { await markSent([one], via); onSent?.(); }); // l'ouverture du message vaut envoi
   m.el.querySelector('#x').onclick = () => { m.close(); setTimeout(() => URL.revokeObjectURL(url), 500); };
 }
 
-// Facture commerciale : série « FC-AAAA-MM-001 » (compteur par entrepreneur et par mois de la date de facture, jamais réutilisé).
+// Partage direct (téléphone) : feuille de partage du système (WhatsApp, e-mail…) avec le PDF en pièce jointe, sans passer par l'aperçu.
+export async function shareDirect(inv, { onSent } = {}) {
+  const name = `${inv.number}.pdf`, file = new File([pdfBlob([inv])], name, { type: 'application/pdf' });
+  try {
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: inv.number, text: shareMessage(inv) }); await markSent([inv], 'partage'); toast('Partagé : document marqué « envoyé ».'); onSent?.(); }
+    else { downloadPdf([inv], name); window.open(waLink(inv), '_blank', 'noopener'); toast('Partage direct indisponible ici : le PDF est téléchargé, joignez-le dans WhatsApp / e-mail, puis marquez-le « envoyé ».', true); }
+  } catch (e) { if (e.name !== 'AbortError') toast('Partage impossible : ' + e.message, true); }
+}
+
+// Facture commerciale : série « FC-AAAA-MM-001 » (compteur par entreprise et par mois de la date de facture, jamais réutilisé).
 export async function createCommercial({ e, c, date, lines, exonere, conditions, logoId, stockOut, echeance }) {
   const t = computeTotals(lines, { exonere }), [y, m] = date.split('-').map(Number), ck = `${e.id}|FC-${y}-${pad(m)}`;
   const used = new Set((await db.getAll('invoices')).filter(i => i.entrepreneurId === e.id).map(i => i.number));
