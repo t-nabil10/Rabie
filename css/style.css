@@ -83,3 +83,25 @@ input[type=checkbox],input[type=radio]{width:auto}
   #upd{bottom:calc(84px + env(safe-area-inset-bottom,0px));width:calc(100% - 24px);justify-content:space-between}
 }
 @media(prefers-reduced-motion:reduce){.sh-box,.sh-bg{transition:none}.hs[data-s=sync]::before{animation:none}}
+
+/* ---- Verrouillage PIN ---- */
+.lockbtn{border:0;background:#e9edf1;color:var(--muted);border-radius:50%;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;margin-left:8px;flex:none}
+.hs{margin-left:auto}.lockbtn[hidden]{display:none}
+body.locked{overflow:hidden}
+#lock{position:fixed;inset:0;z-index:100;background:#0f1a25;color:#fff;display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));overflow:auto}
+#lock[hidden]{display:none}
+.lk-box{width:100%;max-width:320px;text-align:center}
+.lk-ico{width:64px;height:64px;border-radius:50%;background:#ffffff1a;display:flex;align-items:center;justify-content:center;margin:0 auto 10px}
+.lk-box h2{margin:0 0 4px;font-size:22px}#lkmsg{margin:0 0 14px;min-height:22px;color:#c5d0db}#lkmsg.bad,.lk-note.bad{color:#ffb4a8}
+.lk-dots{display:flex;gap:14px;justify-content:center;margin-bottom:18px}.lk-dots i{width:14px;height:14px;border-radius:50%;border:2px solid #fff}.lk-dots i.on{background:#fff}
+.lk-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;justify-items:center}
+.lk-pad button{width:72px;height:72px;border-radius:50%;border:0;background:#ffffff1f;color:#fff;font-weight:600;font-size:26px;font-family:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.lk-pad button:active{background:#ffffff40}
+.lk-link{margin-top:18px;background:none;border:0;color:#9fb3c8;text-decoration:underline;font:inherit;cursor:pointer;padding:8px}
+.lk-note{font-size:13px;color:#c5d0db;text-align:left;margin:10px 0}.lk-reset{display:grid;gap:8px;margin-top:8px}.lk-reset input{font-size:16px}
+.shake{animation:shk .35s}@keyframes shk{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+@media(prefers-reduced-motion:reduce){.shake{animation:none}}
+@media(max-width:800px){.nw td.act,.nw th:last-child{position:sticky;right:0;background:#fff;box-shadow:-6px 0 8px -6px #16283a26}.nw th:last-child{background:var(--bg)}}
+
+
+@media(max-width:800px){.bar .btn{white-space:normal;max-width:100%}}
