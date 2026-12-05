@@ -13,12 +13,12 @@ Menu **Facture commerciale** : émetteur (un entrepreneur), client, date, puis a
 - PDF : plusieurs pages automatiquement si beaucoup d'articles (en-tête de suite, totaux sur la dernière page). Conditions de paiement facultatives.
 - Limites : pas de remise ni de catalogue d'articles dans cette version ; une facture créée n'est pas modifiable (supprimez-la dans l'historique et recréez-la : son numéro ne sera pas réattribué).
 
-## Historique : sélection, assemblage par émetteur, suppression en masse
+## Historique : sélection, assemblage par entreprise, suppression en masse
 - **Sélection** : case à cocher par document, case d'en-tête (tout le résultat filtré), « Tout sélectionner (N) », « Tout désélectionner ». La sélection est conservée quand vous changez les filtres.
-- **Assembler en un PDF** : réunit les documents (la **sélection**, ou à défaut les résultats filtrés) dans un seul PDF, classés par émetteur, date puis numéro, une page par document. **Exporter CSV** suit la même règle.
-- **PDF par émetteur…** : regroupe la sélection (ou les résultats filtrés) par **émetteur** et propose, pour chacun, un **PDF assemblé** ou un **ZIP** (un PDF par facture) ; plus deux ZIP globaux : *un PDF assemblé par émetteur* ou *un dossier par émetteur* (un PDF par facture). Les ZIP sont générés dans le navigateur, hors ligne.
+- **Assembler en un PDF** : réunit les documents (la **sélection**, ou à défaut les résultats filtrés) dans un seul PDF, classés par entreprise, date puis numéro, une page par document. **Exporter CSV** suit la même règle.
+- **PDF par entreprise…** : regroupe la sélection (ou les résultats filtrés) par **émetteur** et propose, pour chacun, un **PDF assemblé** ou un **ZIP** (un PDF par facture) ; plus deux ZIP globaux : *un PDF assemblé par entreprise* ou *un dossier par entreprise* (un PDF par facture). Les ZIP sont générés dans le navigateur, hors ligne.
 - **Supprimer la sélection** : suppression groupée journalisée (une seule opération, rapide même pour des centaines de documents). Au-delà de 9 documents, il faut taper **SUPPRIMER** pour confirmer. Les compteurs ne sont pas touchés : un numéro supprimé n'est jamais réattribué. Une facture dont les avoirs ne sont pas dans la sélection est ignorée (et signalée) ; si facture et avoirs sont sélectionnés ensemble, ils sont supprimés ensemble. Pour les factures qui avaient sorti du stock, l'application propose une seule fois de **remettre les articles en stock** (non proposé si la facture a des avoirs, pour éviter un double retour).
-- Pour **vider l'historique d'un émetteur** : filtrez par émetteur, « Tout sélectionner », puis « Supprimer la sélection ». Pensez à télécharger d'abord le ZIP par émetteur et une sauvegarde (page Sauvegarde).
+- Pour **vider l'historique d'un émetteur** : filtrez par entreprise, « Tout sélectionner », puis « Supprimer la sélection ». Pensez à télécharger d'abord le ZIP par entreprise et une sauvegarde (page Sauvegarde).
 
 ## Paiements, échéances et statuts
 **Historique** : chaque facture a un statut calculé : *À payer*, *Partielle*, *En retard* (échéance dépassée), *Payée*, *Avoir* ou *Annulée (avoir)*, et un **reste à payer** (montant − avoirs − paiements). Bouton **Paiements** : ajouter un paiement (date, montant, mode : espèces / virement / chèque / effet, référence), « Solder », supprimer un paiement, modifier l'échéance. Un paiement supérieur au reste est refusé. L'échéance par défaut = date de facture + **délai de paiement** réglé dans Paramètres (0 = aucune échéance). Le tableau de bord affiche le **total à encaisser** et les **factures en retard**.
@@ -134,3 +134,21 @@ Testés : CRUD, import/export CSV, génération individuelle et en masse, doublo
 - Les coordonnées bancaires restent vides au départ. Pour les renseigner plus tard : Supabase > **Table Editor** > table `app_payment_settings` > modifier la ligne dont `id` vaut `true` > remplir `account_holder`, `bank_name`, `rib`, `iban` (facultatif) et `instructions` > **Save**. Elles s'afficheront automatiquement dans la page Abonnement des clients.
 - Exécuter d'abord `supabase-facturation.sql`, puis `subscriptions-facturation.sql` dans Supabase > SQL Editor. Après création du compte administrateur, exécuter la commande d'ajout à `app_admins` indiquée à la fin du SQL.
 - Le SQL remplace aussi les policies RLS de `sync_facturation` : la synchronisation distante est refusée côté serveur si l'essai ou l'abonnement est expiré (sauf administrateur). L'application reste une PWA locale : les données déjà stockées localement dans un navigateur ne peuvent pas être protégées absolument contre une modification du code côté client.
+
+## Version 14 — forfait gratuit et paramètres administrateur
+
+- L'essai gratuit est paramétrable en heures depuis la page Abonnement du compte administrateur.
+- Après l'essai, le compte reste utilisable avec le forfait gratuit et ses quotas : 5 factures, 5 bons de livraison, 5 avoirs, 2 articles de stock, 2 clients et 2 entreprises (valeurs modifiables).
+- Les tarifs mensuel et annuel ainsi que les quotas sont modifiables depuis Administration > Paramètres des forfaits.
+- Les limites sont contrôlées lors des créations dans l'application. Comme les données métier sont stockées dans IndexedDB côté navigateur, cette limitation côté application n'est pas une protection anti-contournement absolue.
+- Migration requise : exécuter `subscriptions-facturation-v14.sql` dans Supabase après la migration v13.
+
+## Nouveautés v16
+- **Génération en masse** : récapitulatif par entreprise avant de valider (à créer / doublons ignorés / sans client / total), puis **Tout télécharger (PDF par entreprise)**, **ZIP : un PDF par entreprise**, Aperçu, Marquer envoyées. Fichiers nommés `Facturation_2026-12_par-entreprise.pdf` (aussi dans l'historique).
+- **Partage direct** (téléphone) : bouton **Partager** dans l'historique → feuille de partage du système (WhatsApp…) avec le PDF, sans aperçu.
+- **Statut « envoyée »** : colonne Envoi, filtre, marquage manuel ou groupé, marquage automatique après partage / WhatsApp / e-mail.
+- **Relances d'impayés** : un message par client (WhatsApp, e-mail ou copie) avec toutes ses factures en retard, modèle modifiable, date de dernière relance mémorisée. Depuis le tableau de bord, l'historique et les rapports.
+- **Tableau de bord par entreprise** : documents, CA TTC, encaissé, reste, en retard (mois / année / tout).
+- **Export comptable mensuel** (Rapports) : ZIP avec journal, TVA, impayés (CSV) et PDF par entreprise ; rappel sur le tableau de bord pour le mois précédent.
+- **Verrouillage PIN** (Paramètres) : code 4 à 6 chiffres propre à l'appareil, verrouillage automatique au retour dans l'app, réinitialisation par le mot de passe Supabase. Protège l'accès à l'écran, ne chiffre pas les données.
+- Nouveaux fichiers : `js/pdf-assemble.js`, `js/relances.js`, `js/lock.js`.
