@@ -121,8 +121,17 @@ export async function renderStock(root) {
     const b = e.target.closest('button'); if (!b) return; const id = b.dataset.in || b.dataset.out || b.dataset.h || b.dataset.e || b.dataset.d, x = data.find(r => r.a.id === id);
     if (b.dataset.in) move(x, 'entree'); if (b.dataset.out) move(x, 'sortie'); if (b.dataset.h) history(x); if (b.dataset.e) editArticle(x.a);
     if (b.dataset.d) {
-      if (x.rows.length) return toast("Suppression impossible : cet article a des mouvements de stock (historique conservé). Mettez son stock à zéro par un inventaire.", true);
-      if (await confirmDlg(`Supprimer l'article « ${x.a.designation} » ?`)) { await db.del('articles', x.a.id); await reload(); toast('Article supprimé.'); }
+      // La présence de mouvements (entrées, sorties ou inventaires) ne doit pas
+      // bloquer la suppression : seul le stock net doit être nul.
+      // La tolérance correspond à la précision de stock utilisée (3 décimales).
+      if (Math.abs(Number(x.qty) || 0) >= 0.0005) {
+        return toast(`Suppression impossible : le stock de cet article est de ${fq(x.qty)} ${x.a.unite}. Faites un inventaire à zéro avant de le supprimer.`, true);
+      }
+      if (await confirmDlg(`Supprimer l'article « ${x.a.designation} » ? Son historique de mouvements sera conservé dans les données.`)) {
+        await db.del('articles', x.a.id);
+        await reload();
+        toast('Article supprimé.');
+      }
     }
   };
 }

@@ -1,1 +1,1 @@
-export const APP_VERSION = '17.6-apercu-mobile';
+export const APP_VERSION = '17.7.1-gestion-abonnements';

@@ -1,3 +1,10 @@
+
+## v17.7 — correction du stock et cohérence de version
+- Suppression d’un article autorisée lorsque son stock net est nul (même si des mouvements historiques existent).
+- Numéro de version de l’application et cache du service worker alignés sur v17.7 pour forcer le chargement des fichiers mis à jour.
+- Tarifs par défaut alignés sur les tarifs décidés : 99 DH/mois et 999 DH/an. Les migrations SQL de configuration reprennent ces valeurs.
+- Contrôle statique effectué : 38 modules JavaScript vérifiés sans erreur de syntaxe. Les tests réels Supabase, e-mail, paiement, synchronisation multi-appareils et navigateurs doivent encore être exécutés sur le projet déployé.
+
 # Facturation en masse — entreprises
 
 Application web (PWA) 100 % locale : HTML/CSS/JavaScript, IndexedDB, service worker. Aucune base de données externe, aucun serveur personnel, aucune dépendance (générateur PDF et lecteur CSV intégrés).
@@ -129,7 +136,7 @@ Testés : CRUD, import/export CSV, génération individuelle et en masse, doublo
 ## 8. Comptes clients et abonnements (v13)
 
 - Chaque nouveau compte bénéficie automatiquement d'une **période d'essai gratuite de 24 heures**, démarrée à la création du compte. Le déclencheur Supabase crée l'essai et empêche de le réinitialiser lors d'une nouvelle connexion.
-- Tarifs après l'essai : **49 DH / 30 jours** et **499 DH / 365 jours**. Paiement par **virement bancaire uniquement** ; le client téléverse un reçu (JPG, PNG ou PDF, 5 Mo max).
+- Tarifs après l'essai : **99 DH / 30 jours** et **999 DH / 365 jours**. Paiement par **virement bancaire uniquement** ; le client téléverse un reçu (JPG, PNG ou PDF, 5 Mo max).
 - L'administrateur consulte les demandes dans **Abonnement**, ouvre le justificatif privé, puis valide ou refuse. La validation démarre la durée d'abonnement à la date d'approbation.
 - Les coordonnées bancaires restent vides au départ. Pour les renseigner plus tard : Supabase > **Table Editor** > table `app_payment_settings` > modifier la ligne dont `id` vaut `true` > remplir `account_holder`, `bank_name`, `rib`, `iban` (facultatif) et `instructions` > **Save**. Elles s'afficheront automatiquement dans la page Abonnement des clients.
 - Exécuter d'abord `supabase-facturation.sql`, puis `subscriptions-facturation.sql` dans Supabase > SQL Editor. Après création du compte administrateur, exécuter la commande d'ajout à `app_admins` indiquée à la fin du SQL.
@@ -173,7 +180,7 @@ Après les scripts `v17-1-securite-facturation.sql` et `v17-2-limites-serveur-fa
 - Après expiration : consultation et export autorisés ; création, modification, suppression et restauration bloquées.
 - Abonnement actif ou administrateur : écriture autorisée.
 - Si la vérification serveur est indisponible : lecture seule par sécurité jusqu’au rétablissement de la connexion.
-- Tarifs configurés : 49 DH/mois et 499 DH/an.
+- Tarifs configurés : 99 DH/mois et 999 DH/an.
 
 Important : ce correctif protège les écritures via l’application et la synchronisation Supabase. Il ne peut pas empêcher une personne ayant un accès physique au navigateur ou aux outils développeur de modifier ses propres données locales ; les modifications ne seront toutefois pas acceptées par le serveur après expiration.
 
@@ -220,3 +227,10 @@ Dans **Abonnement → Zone dangereuse**, l'utilisateur tape `SUPPRIMER`, puis co
 ## v17.6 — aperçu sur téléphone
 - Sur **Android, iPhone et iPad**, l'aperçu des factures est désormais **dessiné par l'application** (toutes les pages, boutons − / + pour zoomer) : les navigateurs de téléphone n'affichent pas un PDF dans une page. Le PDF téléchargé ou partagé est identique. Sur ordinateur, l'aperçu PDF habituel est conservé.
 
+
+## v17.7.1 — gestion des abonnements clients
+- Ajout dans Administration d'une liste des abonnements enregistrés.
+- L'administrateur peut suspendre un abonnement actif ou réactiver un abonnement suspendu non expiré.
+- La suspension conserve le compte, les données et la date de fin ; le client passe en lecture seule.
+- Contrôle côté serveur : une suspension bloque également la synchronisation, y compris si l'essai initial serait encore valide.
+- Migration SQL à appliquer manuellement : `v17-5-gestion-suspension-abonnements.sql` (après v17-1 à v17-4).

@@ -3,7 +3,7 @@ import { billingConfig, invalidateBillingConfig, getAccess, invalidateAccess } f
 import { SB_URL, SB_KEY, readCfg, accessToken, patchCfg } from './sb-auth.js';
 import { deleteCurrentAccountDB } from './database.js';
 
-const DEFAULTS = {monthly_price:49,annual_price:499,trial_hours:24,monthly_days:30,annual_days:365,max_pending_requests:3,limits:{invoices:5,delivery:5,credit_notes:5,stock:2,clients:2,companies:2}};
+const DEFAULTS = {monthly_price:99,annual_price:999,trial_hours:24,monthly_days:30,annual_days:365,max_pending_requests:3,limits:{invoices:5,delivery:5,credit_notes:5,stock:2,clients:2,companies:2}};
 const cfg = readCfg, auth = accessToken;
 async function api(path, options={}) {
   const t=await auth(), headers={apikey:SB_KEY,Authorization:'Bearer '+t,...(options.headers||{})};
@@ -30,8 +30,8 @@ async function renderSubscriptionsInner(root){
   if(!state.logged){root.innerHTML='<div class="card"><h3>Créer un compte / Se connecter</h3><p>Ouvrez <b>Sauvegarde</b>, puis créez votre compte. Une période d’essai gratuite commencera automatiquement après la création du compte.</p><a class="btn p" href="#sauvegarde">Ouvrir la connexion</a></div>';return;}
   if(state.admin){await renderAdmin(root);return;}
   const sub=state.subscription, trial=state.trial, config=state.config||DEFAULTS;
-  const MONTHLY=Number(config.monthly_price??49), ANNUAL=Number(config.annual_price??499);
-  let accessLabel=trial?`<p class="ok"><b>Période d’essai de ${Number(config.trial_hours||24)} heures en cours.</b></p><p>Votre essai expire le ${new Date(trial.ends_at).toLocaleString('fr-FR')}.</p><p>Quotas : ${config.limits.invoices} factures · ${config.limits.delivery} bons de livraison · ${config.limits.credit_notes} avoirs · ${config.limits.stock} articles · ${config.limits.clients} clients · ${config.limits.companies} entreprises.</p>`:state.paid?`<p class="ok"><b>Abonnement actif</b></p><p>Formule : ${sub.plan==='annual'?'Annuel':'Mensuel'} · Expire le ${fmt(sub.ends_at)}</p>`:`<p class="warn"><b>Période d’essai terminée — accès en lecture seule.</b></p><p>Vous pouvez consulter et exporter vos données existantes. La création, la modification et la suppression sont désactivées jusqu’à l’activation d’un abonnement.</p>`;
+  const MONTHLY=Number(config.monthly_price??99), ANNUAL=Number(config.annual_price??999);
+  let accessLabel=state.suspended?`<p class="warn"><b>Votre abonnement a été suspendu par l’administrateur.</b></p><p>Vos données restent consultables et exportables. Les modifications et la synchronisation sont désactivées. Contactez l’administrateur pour plus d’informations.</p>`:trial?`<p class="ok"><b>Période d’essai de ${Number(config.trial_hours||24)} heures en cours.</b></p><p>Votre essai expire le ${new Date(trial.ends_at).toLocaleString('fr-FR')}.</p><p>Quotas : ${config.limits.invoices} factures · ${config.limits.delivery} bons de livraison · ${config.limits.credit_notes} avoirs · ${config.limits.stock} articles · ${config.limits.clients} clients · ${config.limits.companies} entreprises.</p>`:state.paid?`<p class="ok"><b>Abonnement actif</b></p><p>Formule : ${sub.plan==='annual'?'Annuel':'Mensuel'} · Expire le ${fmt(sub.ends_at)}</p>`:`<p class="warn"><b>Période d’essai terminée — accès en lecture seule.</b></p><p>Vous pouvez consulter et exporter vos données existantes. La création, la modification et la suppression sont désactivées jusqu’à l’activation d’un abonnement.</p>`;
   let bank={}; try { const b=await api('/rest/v1/app_payment_settings?select=account_holder,bank_name,rib,iban,instructions&id=eq.true&limit=1'); bank=b?.[0]||{}; } catch {}
   root.innerHTML=`<div class="card"><h3>Votre accès Facturation</h3>${accessLabel}<p>Après la période d’essai, choisissez une formule et effectuez un virement bancaire. L’accès sera activé après vérification du reçu.</p></div>
   <div class="stats"><div class="stat"><span>Abonnement mensuel</span><b>${money(MONTHLY)}</b><span>${Number(config.monthly_days??30)} jours après validation</span></div><div class="stat"><span>Abonnement annuel</span><b>${money(ANNUAL)}</b><span>${Number(config.annual_days??365)} jours après validation</span></div></div>
@@ -92,7 +92,7 @@ function bindAccountDeletion(root) {
 
 async function renderAdmin(root){
   root.innerHTML='<div class="card"><h3>Administration</h3><p>Chargement des paramètres…</p></div>';
-  try{const [rows,cfg,bankRows]=await Promise.all([api('/rest/v1/payment_requests?select=id,user_id,plan,amount_dh,payment_method,reference,proof_path,status,created_at,admin_note&order=created_at.desc&limit=100'),billingConfig(true),api('/rest/v1/app_payment_settings?select=account_holder,bank_name,rib,iban,instructions&id=eq.true&limit=1')]);
+  try{const [rows,cfg,bankRows,subscriptions]=await Promise.all([api('/rest/v1/payment_requests?select=id,user_id,plan,amount_dh,payment_method,reference,proof_path,status,created_at,admin_note&order=created_at.desc&limit=100'),billingConfig(true),api('/rest/v1/app_payment_settings?select=account_holder,bank_name,rib,iban,instructions&id=eq.true&limit=1'),api('/rest/v1/user_subscriptions?select=user_id,plan,status,starts_at,ends_at,updated_at&order=updated_at.desc&limit=500')]);
     const bank=bankRows?.[0]||{};
     const lim=cfg.limits||DEFAULTS.limits;
     root.innerHTML=`<div class="card"><h3>Paramètres des forfaits</h3><p>Modifiez ici les tarifs, la durée d’essai et les quotas appliqués pendant l’essai.</p><form id="billingform"><div class="fg">
@@ -107,11 +107,36 @@ async function renderAdmin(root){
       <div><label>Titulaire du compte</label><input id="bank_holder" maxlength="160" value="${esc(bank.account_holder||'')}"></div><div><label>Banque</label><input id="bank_name" maxlength="120" value="${esc(bank.bank_name||'')}"></div>
       <div><label>RIB</label><input id="bank_rib" maxlength="80" value="${esc(bank.rib||'')}"></div><div><label>IBAN</label><input id="bank_iban" maxlength="80" value="${esc(bank.iban||'')}"></div>
       <div class="full"><label>Instructions de paiement</label><textarea id="bank_instructions" rows="3" maxlength="1000">${esc(bank.instructions||'')}</textarea></div></div><p class="err" id="bankerr"></p><button class="btn p">Enregistrer les coordonnées</button></form>
+    <div class="card"><h3>Gestion des abonnements clients</h3><p>Suspendre un abonnement bloque les modifications et la synchronisation cloud, sans supprimer le compte ni ses données. La réactivation conserve la date de fin initiale.</p><div class="stats"><div class="stat"><span>Abonnements</span><b>${subscriptions.length}</b></div><div class="stat"><span>Actifs</span><b>${subscriptions.filter(x=>x.status==='active'&&x.ends_at&&new Date(x.ends_at)>new Date()).length}</b></div><div class="stat"><span>Suspendus</span><b>${subscriptions.filter(x=>x.status==='suspended').length}</b></div></div><div id="adminsubscriptions"></div></div>
     <div class="card"><h3>Demandes de paiement</h3><p>Vérifiez chaque reçu avant validation.</p><div class="stats"><div class="stat"><span>Demandes</span><b>${rows.length}</b></div><div class="stat"><span>En attente</span><b>${rows.filter(x=>x.status==='pending').length}</b></div><div class="stat"><span>Validées</span><b>${rows.filter(x=>x.status==='approved').length}</b></div></div></div><div id="adminrows"></div>
     <div class="card" style="border-color:#d14b55"><h3 class="warn">Zone dangereuse — Supprimer mon compte administrateur</h3><p>Votre compte et ses données cloud seront supprimés. Si vous êtes le seul administrateur, personne ne pourra ensuite gérer les paramètres SaaS. Les sauvegardes GitHub privées et les données locales des autres appareils ne sont pas supprimées automatiquement.</p><div class="fg"><div class="full"><label for="delete-confirm">Tapez SUPPRIMER pour confirmer</label><input id="delete-confirm" autocomplete="off" placeholder="SUPPRIMER"></div></div><p class="err" id="delete-err" role="alert"></p><button class="btn d" id="delete-account" type="button">Supprimer définitivement mon compte</button></div>`;
     bindAccountDeletion(root);
     root.querySelector('#billingform').onsubmit=async e=>{e.preventDefault();const val=id=>Number(root.querySelector('#'+id).value);const next={monthly_price:val('monthly_price'),annual_price:val('annual_price'),trial_hours:val('trial_hours'),monthly_days:val('monthly_days'),annual_days:val('annual_days'),max_pending_requests:val('max_pending_requests'),limits:{invoices:val('lim_invoices'),delivery:val('lim_delivery'),credit_notes:val('lim_credit_notes'),stock:val('lim_stock'),clients:val('lim_clients'),companies:val('lim_companies')}};const err=root.querySelector('#billingerr');try{if(next.monthly_price<1||next.annual_price<1||next.trial_hours<0||next.monthly_days<1||next.annual_days<1||next.max_pending_requests<1||Object.values(next).filter(x=>typeof x==='number').some(x=>!Number.isInteger(x))||Object.values(next.limits).some(x=>x<0||!Number.isInteger(x)))throw new Error('Vérifiez les valeurs : les limites doivent être des nombres entiers positifs ou nuls.');await api('/rest/v1/app_billing_config?id=eq.true',{method:'PATCH',headers:{'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(next)});invalidateBillingConfig();toast('Paramètres enregistrés.');await renderAdmin(root);}catch(x){err.textContent=x.message;}};
     root.querySelector('#paymentsettingsform').onsubmit=async e=>{e.preventDefault();const err=root.querySelector('#bankerr');err.textContent='';try{await api('/rest/v1/app_payment_settings?id=eq.true',{method:'PATCH',headers:{'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({account_holder:root.querySelector('#bank_holder').value.trim(),bank_name:root.querySelector('#bank_name').value.trim(),rib:root.querySelector('#bank_rib').value.trim(),iban:root.querySelector('#bank_iban').value.trim(),instructions:root.querySelector('#bank_instructions').value.trim()})});toast('Coordonnées de paiement enregistrées.');}catch(x){err.textContent=x.message;}};
+    const subsBox=root.querySelector('#adminsubscriptions');
+    if(!subscriptions.length){subsBox.innerHTML='<p class="empty">Aucun abonnement enregistré.</p>';}
+    else {
+      subsBox.innerHTML='<div class="tw"><table><thead><tr><th>Utilisateur (ID)</th><th>Formule</th><th>Statut</th><th>Début</th><th>Fin</th><th>Action</th></tr></thead><tbody>'+subscriptions.map(x=>{
+        const expired=!x.ends_at||new Date(x.ends_at)<=new Date();
+        const status=x.status==='suspended'?'Suspendu':!x.ends_at?'Date de fin manquante':expired?'Expiré':x.status==='active'?'Actif':(x.status||'Inconnu');
+        const canSuspend=x.status==='active'&&!expired;
+        const canResume=x.status==='suspended'&&!expired;
+        const action=canSuspend?`<button class="btn d s" data-sub-action="suspend" data-user="${esc(x.user_id)}">Suspendre</button>`:canResume?`<button class="btn p s" data-sub-action="resume" data-user="${esc(x.user_id)}">Réactiver</button>`:'—';
+        return `<tr><td><code>${esc(x.user_id)}</code></td><td>${x.plan==='annual'?'Annuel':x.plan==='monthly'?'Mensuel':esc(x.plan||'—')}</td><td class="${x.status==='active'&&!expired?'ok':x.status==='suspended'?'warn':''}">${status}</td><td>${fmt(x.starts_at)}</td><td>${fmt(x.ends_at)}</td><td>${action}</td></tr>`;
+      }).join('')+'</tbody></table></div>';
+      subsBox.querySelectorAll('[data-sub-action]').forEach(b=>b.onclick=async()=>{
+        const suspend=b.dataset.subAction==='suspend';
+        const prompt=suspend?'Suspendre cet abonnement ? Le client passera en lecture seule. Ses données ne seront pas supprimées.':'Réactiver cet abonnement ? La date de fin actuelle sera conservée.';
+        if(!await confirmDlg(prompt,suspend?'Suspendre':'Réactiver'))return;
+        b.disabled=true;
+        try{
+          await api('/rest/v1/rpc/set_user_subscription_status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_user_id:b.dataset.user,p_status:suspend?'suspended':'active'})});
+          toast(suspend?'Abonnement suspendu.':'Abonnement réactivé.');
+          invalidateAccess();
+          await renderAdmin(root);
+        }catch(e){toast(e.message||'Impossible de modifier cet abonnement.',true);b.disabled=false;}
+      });
+    }
     const box=root.querySelector('#adminrows');
     if(!rows.length){box.innerHTML='<div class="card empty">Aucune demande reçue.</div>';return;}
     for(const x of rows){let proof='';try{const signed=await api('/storage/v1/object/sign/payment-proofs/'+x.proof_path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expiresIn:600})});proof=SB_URL+'/storage/v1'+signed.signedURL;}catch{}

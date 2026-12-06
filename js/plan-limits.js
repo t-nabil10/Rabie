@@ -3,7 +3,7 @@
 // (voir v17-2-limites-serveur-facturation.sql) : un utilisateur qui modifierait le code de l'application ne peut pas synchroniser plus que son forfait.
 import { SB_URL, SB_KEY, readCfg, accessToken } from './sb-auth.js';
 
-export const DEFAULT_CONFIG = { monthly_price: 49, annual_price: 499, trial_hours: 24, monthly_days: 30, annual_days: 365, max_pending_requests: 3, limits: { invoices: 5, delivery: 5, credit_notes: 5, stock: 2, clients: 2, companies: 2 } };
+export const DEFAULT_CONFIG = { monthly_price: 99, annual_price: 999, trial_hours: 24, monthly_days: 30, annual_days: 365, max_pending_requests: 3, limits: { invoices: 5, delivery: 5, credit_notes: 5, stock: 2, clients: 2, companies: 2 } };
 const CACHE_KEY = 'facturationAccess';   // dernier état connu, utilisé pour afficher l'état hors ligne
 const OFFLINE_GRACE = 14 * 864e5;        // cache d'affichage ; toute écriture est bloquée si la vérification échoue
 const TTL = 60000;                       // pas plus d'une vérification serveur par minute
@@ -18,12 +18,13 @@ async function rest(path, token) {
 function derive(raw) {
   const now = Date.now(), config = { ...DEFAULT_CONFIG, ...(raw.config || {}), limits: { ...DEFAULT_CONFIG.limits, ...(raw.config?.limits || {}) } };
   const sub = raw.sub || null, trial = raw.trial || null;
+  const suspended = !!(sub && sub.status === 'suspended');
   const paid = !!(sub && sub.status === 'active' && sub.ends_at && new Date(sub.ends_at).getTime() > now);
   const trialEnd = trial ? new Date(trial.starts_at).getTime() + Number(config.trial_hours ?? 24) * 3600000 : 0;
-  const trialActive = !!(trial && new Date(trial.starts_at).getTime() <= now && trialEnd > now);
+  const trialActive = !suspended && !!(trial && new Date(trial.starts_at).getTime() <= now && trialEnd > now);
   const admin = !!raw.admin;
   const entitled = admin || paid || trialActive;
-  return { logged: true, admin, paid, entitled, writeAllowed: entitled, readOnly: !entitled,
+  return { logged: true, admin, paid, suspended, entitled, writeAllowed: entitled, readOnly: !entitled,
     subscription: sub, trial: trialActive && !paid ? { ...trial, ends_at: new Date(trialEnd).toISOString() } : null,
     trialActive: trialActive && !paid, trialExpired: !!trial && !trialActive && !paid, config };
 }
@@ -69,7 +70,7 @@ export async function assertWriteAllowed(store = '') {
   if (timeExpired) { invalidateAccess(); a = await getAccess({ force: true }); }
   if (!a.logged) throw new Error('Connectez-vous pour modifier vos données.');
   if (a.stale) throw new Error('Vérification de l’abonnement impossible. Connectez-vous à Internet avant toute modification.');
-  if (!a.writeAllowed) throw new Error('Votre période d’essai est terminée. Accès en lecture seule : vous pouvez consulter et exporter vos données, mais pas les créer, modifier ou supprimer.');
+  if (!a.writeAllowed) throw new Error(a.suspended ? 'Votre abonnement a été suspendu par l’administrateur. Accès en lecture seule : vous pouvez consulter et exporter vos données.' : 'Votre période d’essai est terminée. Accès en lecture seule : vous pouvez consulter et exporter vos données, mais pas les créer, modifier ou supprimer.');
 }
 const KINDS = { invoices: ['invoices', 'factures'], delivery: ['bl', 'bons de livraison'], credit_notes: ['invoices', 'avoirs'], stock: ['articles', 'articles en stock'], clients: ['clients', 'clients'], companies: ['entrepreneurs', 'entreprises'] };
 function quotaKey(store, record = {}) {
