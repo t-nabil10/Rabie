@@ -55,7 +55,9 @@ export async function renderSubscriptions(root){
     const plan=root.querySelector('#plan').value,price=plan==='annual'?ANNUAL:MONTHLY;
     const path=`${uid}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;
     const token=await auth();const up=await fetch(`${SB_URL}/storage/v1/object/payment-proofs/${path}`,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+token,'Content-Type':file.type,'x-upsert':'false'},body:file});if(!up.ok){let j={};try{j=await up.json()}catch{};throw new Error(j.message||'Échec de l’envoi du justificatif.');}
-    await api('/rest/v1/payment_requests',{method:'POST',headers:{'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({user_id:uid,plan,amount_dh:price,payment_method:'bank_transfer',reference:root.querySelector('#reference').value.trim(),proof_path:path,status:'pending'})});
+    const created=await api('/rest/v1/payment_requests',{method:'POST',headers:{'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({user_id:uid,plan,amount_dh:price,payment_method:'bank_transfer',reference:root.querySelector('#reference').value.trim(),proof_path:path,status:'pending'})});
+    const requestId=Array.isArray(created)?created[0]?.id:null;
+    if(requestId) fetch(SB_URL + '/functions/v1/admin-notify',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({event:'payment',userId:uid,requestId})}).catch(()=>{});
     toast('Demande envoyée. Elle sera activée après vérification.');await renderSubscriptions(root);
   }catch(x){err.textContent=x.message||'Erreur lors de l’envoi.';btn.disabled=false;}};
   await paintRequests(root);

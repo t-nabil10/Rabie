@@ -160,3 +160,10 @@ Testés : CRUD, import/export CSV, génération individuelle et en masse, doublo
 - Ajout d’une page Aide avec les principaux guides d’utilisation et un accès direct aux abonnements.
 - Migration Supabase `subscriptions-facturation-v17.sql` : la synchronisation distante est autorisée uniquement pendant l’essai, avec un abonnement actif ou pour l’administrateur.
 - Le contrôle des quotas reste côté application pour les données IndexedDB locales ; ce n’est pas une protection absolue contre une modification du code dans le navigateur. Exécuter aussi `subscriptions-facturation-v17.sql` dans Supabase pour suspendre la synchronisation distante après l’expiration de l’essai ou de l’abonnement.
+
+## Version 18 — Historique et notifications administrateur
+- La colonne « Actions » de l'historique n'est plus fixée à droite sur mobile : elle ne masque plus les colonnes précédentes. Le tableau reste défilable horizontalement et affiche une indication sur téléphone.
+- Ajout d'une fonction Supabase Edge `admin-notify` pour envoyer un e-mail à `t.nabil10@gmail.com` lors d'une nouvelle inscription et lors de l'envoi d'un justificatif de virement.
+- **Configuration e-mail obligatoire avant réception des messages :** créer un compte Resend, vérifier un domaine d'envoi dans Resend, puis définir les secrets Supabase `RESEND_API_KEY`, `ADMIN_EMAIL=t.nabil10@gmail.com` et `FROM_EMAIL=Facturation <notifications@votre-domaine-verifie.ma>`. Ne jamais mettre la clé Resend dans les fichiers JavaScript du site.
+- Déployer la fonction depuis le dossier du projet avec `supabase functions deploy admin-notify`. Le fichier `supabase/config.toml` désactive la vérification JWT au niveau de la passerelle parce que l'inscription peut précéder la création de session ; la fonction vérifie l'identifiant du compte via l'API Admin Supabase et, pour les paiements, vérifie que la demande appartient bien à ce compte.
+- Les notifications sont envoyées en arrière-plan : une panne du fournisseur e-mail n'empêche pas la création du compte ni l'enregistrement de la demande de paiement. Vérifier les journaux de la fonction et Resend lors du test.

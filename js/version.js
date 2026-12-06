@@ -1,2 +1,2 @@
 // Version de l’application.
-export const APP_VERSION = 'v17';
+export const APP_VERSION = 'v19';
