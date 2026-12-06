@@ -5,18 +5,18 @@
 // prévient les autres appareils dès qu'une version est écrite.
 import * as db from './database.js';
 import { makeBackup, stable, sha256 } from './backup-core.js';
-import { esc, toast } from './ui.js';
+import { esc, toast, modal, confirmDlg } from './ui.js';
 
-const SB_URL = 'https://xziuvncznegzmlavgprs.supabase.co';
-const SB_KEY = 'sb_publishable_EHXpGaTevQPvl_Fz8jQe4A_dl6UHnm0'; // clé publique « anon » : la sécurité repose sur la RLS (chaque utilisateur ne voit que sa ligne)
+import { SB_URL, SB_KEY, readCfg, patchCfg, accessToken, setRefreshListener } from './sb-auth.js';
 const TABLE = 'sync_facturation';
 const LS = 'facturationSB'; // jamais inclus dans les sauvegardes
 const TOMB_DAYS = 90;
 
-let cfg = (() => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch { return {}; } })();
+// cfg ne garde ici que les réglages propres à la synchro ; les JETONS sont toujours lus dans localStorage (session unique : sb-auth.js).
+let cfg = readCfg();
 if (typeof cfg.sync !== 'boolean') cfg.sync = true;
-const save = () => { try { localStorage.setItem(LS, JSON.stringify(cfg)); } catch {} };
-export const sbConnected = () => !!(cfg.refresh && cfg.sync);
+const save = () => patchCfg({ email: cfg.email, sync: cfg.sync, ...(cfg.userId ? { userId: cfg.userId } : {}) });
+export const sbConnected = () => !!(readCfg().refresh && cfg.sync);
 export const sbEmail = () => cfg.email || '';
 
 // ---------- état affiché ----------
@@ -32,18 +32,13 @@ export const hhmm = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digi
 // ---------- Auth + REST ----------
 const err = async (r, fb) => { let m = ''; try { const j = await r.json(); m = j.error_description || j.msg || j.message || j.error || ''; } catch {} return Object.assign(new Error(m || `${fb} (${r.status})`), { status: r.status }); };
 function session(j) {
-  cfg.access = j.access_token; cfg.refresh = j.refresh_token;
-  if (j.user?.id) cfg.userId = j.user.id;
-  cfg.exp = Date.now() + (j.expires_in || 3600) * 1000;
+  const userId = j.user?.id || cfg.userId || '';
+  cfg.userId = userId;
+  patchCfg({ access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, userId });
   save(); rtAuth(j.access_token);
 }
-async function token() {
-  if (!cfg.refresh) throw Object.assign(new Error('non connecté'), { status: 401 });
-  if (cfg.access && cfg.exp - 60000 > Date.now()) return cfg.access;
-  const r = await fetch(SB_URL + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: cfg.refresh }) });
-  if (!r.ok) { if (r.status >= 400 && r.status < 500) { cfg.access = cfg.refresh = ''; save(); } throw await err(r, 'session expirée, reconnectez-vous'); }
-  session(await r.json()); return cfg.access;
-}
+const token = accessToken;
+setRefreshListener(t => rtAuth(t));
 async function rest(method, query, body, prefer) {
   const h = { apikey: SB_KEY, Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' };
   if (prefer) h.Prefer = prefer;
@@ -180,8 +175,7 @@ export async function signup(email, password, fullName = '') {
   const r = await fetch(SB_URL + '/auth/v1/signup', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, data: { full_name: fullName } }) });
   if (!r.ok) throw await err(r, 'création du compte refusée');
   const data = await r.json();
-  // Notification facultative : l'inscription reste valide même si le service e-mail n'est pas encore configuré.
-  if (data.user?.id) fetch(SB_URL + '/functions/v1/admin-notify', { method:'POST', headers:{ apikey:SB_KEY, 'Content-Type':'application/json' }, body:JSON.stringify({ event:'signup', userId:data.user.id }) }).catch(()=>{});
+  if (data.user?.id) fetch(SB_URL + '/functions/v1/admin-notify', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ event: 'signup', userId: data.user.id }) }).catch(() => {});
   if (data.access_token && data.refresh_token && data.user?.id) {
     const previousEmail = String(cfg.email || '').trim().toLowerCase();
     cfg.email = email; cfg.sync = true; session(data);
@@ -213,7 +207,55 @@ export async function verifyPassword(password) {
   if (!r.ok) throw await err(r, 'mot de passe incorrect');
   return true;
 }
-export function logout() { cfg.access = cfg.refresh = ''; cfg.exp = 0; cfg.userId = ''; save(); rtStop(); setSt('off'); location.hash = '#abonnements'; location.reload(); }
+// ---------- Mot de passe oublié ----------
+export async function requestPasswordReset(email) {
+  email = String(email || '').trim();
+  if (!email) throw new Error('Saisissez d’abord votre e-mail.');
+  const redirect = location.origin + location.pathname; // l'adresse de l'application (à autoriser dans Supabase > Authentication > URL Configuration)
+  const r = await fetch(SB_URL + '/auth/v1/recover?redirect_to=' + encodeURIComponent(redirect), { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+  if (!r.ok) { const e = await err(r, 'envoi impossible'); throw new Error(e.status === 429 ? 'Trop de demandes : patientez quelques minutes avant de réessayer.' : e.message); }
+}
+// Au démarrage : traite le retour des e-mails Supabase (réinitialisation du mot de passe, confirmation d'inscription).
+// Le jeton arrive dans l'adresse (#access_token=…) : on l'efface tout de suite et on ne le garde pas.
+export function handleAuthRedirect() {
+  const raw = location.hash.slice(1);
+  if (!/(^|&)(access_token|error)=/.test(raw)) return false;
+  const p = new URLSearchParams(raw);
+  history.replaceState(null, '', location.pathname + location.search + '#sauvegarde');
+  if (p.get('error')) { toast(p.get('error_code') === 'otp_expired' ? 'Ce lien a expiré ou a déjà été utilisé : redemandez un e-mail de réinitialisation.' : (p.get('error_description') || 'Lien invalide.'), true); return true; }
+  if (p.get('type') === 'recovery') { newPasswordDialog(p.get('access_token')); return true; }
+  toast('Adresse e-mail confirmée. Vous pouvez maintenant vous connecter.');
+  return true;
+}
+function newPasswordDialog(tk) {
+  const m = modal('Nouveau mot de passe', `<form id="npf" class="fg"><div class="full"><label for="np1">Nouveau mot de passe (8 caractères minimum)</label><input id="np1" type="password" autocomplete="new-password" minlength="8" required></div>
+    <div class="full"><label for="np2">Confirmer le mot de passe</label><input id="np2" type="password" autocomplete="new-password" minlength="8" required></div>
+    <div class="full err" id="nperr" role="alert"></div><div class="full foot" style="margin-top:0"><button class="btn p">Enregistrer et me connecter</button></div></form>`);
+  const $ = id => m.el.querySelector('#' + id);
+  $('npf').onsubmit = async e => {
+    e.preventDefault(); $('nperr').textContent = '';
+    const a = $('np1').value, b = $('np2').value;
+    if (a.length < 8) return $('nperr').textContent = 'Le mot de passe doit contenir au moins 8 caractères.';
+    if (a !== b) return $('nperr').textContent = 'Les deux mots de passe sont différents.';
+    try {
+      const r = await fetch(SB_URL + '/auth/v1/user', { method: 'PUT', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: a }) });
+      if (!r.ok) throw await err(r, 'modification refusée');
+      const u = await r.json(); toast('Mot de passe modifié.');
+      await login(u.email, a); // ouvre la session et recharge l'application
+    } catch (x) { $('nperr').textContent = x.status === 422 ? 'Ce mot de passe est refusé (trop simple ou identique à l’ancien).' : (x.message || 'Opération impossible.'); }
+  };
+}
+
+// ---------- Suppression des données du cloud (droit à l'effacement) ----------
+export async function deleteCloudData() {
+  const uid = readCfg().userId; if (!uid) throw new Error('Compte introuvable : reconnectez-vous.');
+  const r = await fetch(`${SB_URL}/rest/v1/${TABLE}?user_id=eq.${encodeURIComponent(uid)}`, { method: 'DELETE', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + await token() } });
+  if (!r.ok) throw await err(r, 'suppression impossible');
+  await db.setMeta('sbVer', null); await db.setMeta('sbSeen', false);
+  setAuto(false); // sinon la prochaine synchronisation renverrait tout aussitôt
+}
+
+export function logout() { cfg.userId = ''; patchCfg({ access: '', refresh: '', exp: 0, userId: '' }); try { localStorage.removeItem('facturationAccess'); } catch {} rtStop(); setSt('off'); location.hash = '#abonnements'; location.reload(); }
 export function setAuto(on) { cfg.sync = !!on; save(); if (on) { rtConnect(); syncNow(true); } else { rtStop(); setSt('off'); } dispatchEvent(new CustomEvent('sb-status')); }
 
 // ---------- Temps réel (WebSocket, protocole Phoenix) ----------
@@ -250,7 +292,7 @@ async function rtConnect() {
       if (pl.status === 'ok') { tries = 0; rtSet('on'); kick(0); } // rattrapage de ce qui a pu arriver pendant une coupure
       else { rtSet('error', 'abonnement refusé'); w.close(); rtRetry(true); }
     } else if (m.event === 'system' && pl.status === 'error') {
-      rtSet('error', 'activez le temps réel : relancez supabase-facturation.sql'); try { w.close(); } catch {} rtRetry(true);
+      console.warn('Temps réel non activé côté Supabase (publication supabase_realtime).'); rtSet('error', 'service indisponible'); try { w.close(); } catch {} rtRetry(true);
     } else if (m.event === 'postgres_changes') {
       const rec = pl.data && pl.data.record;
       if (rec && (rec.version === lastW || rec.version <= curVer)) return; // écho de notre propre écriture
@@ -303,21 +345,25 @@ export function renderSyncCard(root) {
     const on = sbConnected(), s = getSbStatus();
     if (!on && root.firstChild && root.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // saisie en cours : on ne vide pas le formulaire
     root.innerHTML = `<div class="card"><h3>Synchronisation temps réel entre appareils (Supabase)</h3>
-      <p style="color:var(--muted);font-size:13px;margin-top:0">Une modification faite sur un appareil apparaît sur les autres en quelques secondes. Table dédiée : <b>${TABLE}</b>. Utilisez le même compte sur tous vos appareils.</p>
+      <p style="color:var(--muted);font-size:13px;margin-top:0">Une modification faite sur un appareil apparaît sur les autres en quelques secondes. Utilisez le même compte sur tous vos appareils.</p>
       ${on ? `<p style="font-weight:600;margin:6px 0" data-s="${esc(s.state)}">${esc(LBL[s.state] || '')}${s.state === 'error' ? ' — ' + esc(s.msg) : ''}</p>
         <p style="color:var(--muted);margin:0 0 10px">Compte : ${esc(sbEmail())} · ${esc(rtLabel())}</p>
         <label class="chk"><input type="checkbox" id="sbauto" ${cfg.sync ? 'checked' : ''}> Synchronisation automatique</label>
-        <div class="bar" style="margin-top:10px"><button class="btn p" id="sbnow">Synchroniser maintenant</button><button class="btn d" id="sbout">Se déconnecter</button></div>`
+        <div class="bar" style="margin-top:10px"><button class="btn p" id="sbnow">Synchroniser maintenant</button><button class="btn d" id="sbout">Se déconnecter</button></div>
+        <details style="margin-top:12px"><summary>Supprimer mes données du cloud</summary><p style="color:var(--muted);font-size:13px">Efface la copie synchronisée de vos données sur le serveur et désactive la synchronisation. Vos données restent sur cet appareil. Pour supprimer aussi votre compte, contactez le support (page Aide).</p><button class="btn d" id="sbdel">Supprimer mes données du cloud</button></details>`
       : `<form id="sbf" class="fg">
           <div class="full"><label for="sbname">Nom complet (création de compte)</label><input id="sbname" autocomplete="name" placeholder="Nom et prénom"></div>
           <div class="full"><label for="sbe">E-mail</label><input id="sbe" type="email" autocomplete="username" required value="${esc(cfg.email || '')}"></div>
           <div class="full"><label for="sbp">Mot de passe (8 caractères minimum)</label><input id="sbp" type="password" autocomplete="new-password" minlength="8" required></div>
           <div class="full err" id="sberr" role="alert"></div>
-          <div class="full bar"><button class="btn p" type="submit" name="mode" value="login">Se connecter</button><button class="btn" type="button" id="sbsignup">Créer mon compte</button></div></form>
+          <div class="full bar"><button class="btn p" type="submit" name="mode" value="login">Se connecter</button><button class="btn" type="button" id="sbsignup">Créer mon compte</button></div>
+          <div class="full"><button class="btn s" type="button" id="sbforgot">Mot de passe oublié ?</button></div></form>
         ${s.msg ? `<p class="warn">${esc(s.msg)}</p>` : ''}`}</div>`;
     const $ = id => root.querySelector('#' + id);
     if ($('sbf')) $('sbf').onsubmit = async e => { e.preventDefault(); $('sberr').textContent = ''; try { await login($('sbe').value.trim(), $('sbp').value); } catch (x) { $('sberr').textContent = x.message || 'Connexion impossible : vérifiez votre accès Internet.'; } };
     if ($('sbsignup')) $('sbsignup').onclick = async () => { $('sberr').textContent = ''; try { const r = await signup($('sbe').value.trim(), $('sbp').value, $('sbname').value.trim()); if (r === 'confirm') $('sberr').textContent = 'Compte créé. Consultez votre e-mail pour confirmer l’inscription, puis connectez-vous.'; } catch (x) { $('sberr').textContent = x.message || 'Création du compte impossible.'; } };
+    if ($('sbforgot')) $('sbforgot').onclick = async () => { $('sberr').textContent = ''; try { await requestPasswordReset($('sbe').value); toast('Si un compte existe pour cet e-mail, un lien de réinitialisation vient d’être envoyé (vérifiez aussi les courriers indésirables).'); } catch (x) { $('sberr').textContent = x.message || 'Envoi impossible.'; } };
+    if ($('sbdel')) $('sbdel').onclick = async () => { if (!await confirmDlg('Supprimer définitivement vos données synchronisées sur le serveur ? Elles resteront sur cet appareil mais ne seront plus synchronisées.', 'Supprimer')) return; try { await deleteCloudData(); toast('Données du cloud supprimées.'); } catch (x) { toast(x.message || 'Suppression impossible.', true); } };
     if ($('sbnow')) $('sbnow').onclick = () => syncNow(false);
     if ($('sbout')) $('sbout').onclick = () => { logout(); toast('Déconnecté de Supabase.'); };
     if ($('sbauto')) $('sbauto').onchange = () => setAuto($('sbauto').checked);

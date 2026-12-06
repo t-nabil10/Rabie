@@ -1,4 +1,5 @@
 import * as db from './database.js';
+import { assertCreateAllowed } from './plan-limits.js';
 import { dupKey, formatNumber, pad, computeTotals, parties, addDays, waLink, mailLink, shareMessage } from './invoice-logic.js';
 import { renderInvoices } from './pdf-generator.js';
 import { modal, esc, toast } from './ui.js';
@@ -9,7 +10,7 @@ export const getDateOpts = async () => ({ dateMi: (await db.get('settings', 'dat
 export const dateSelectsHTML = o => `<div><label for="dm">Date des factures mi-mois</label><select id="dm"><option value="14"${o.dateMi === '14' ? ' selected' : ''}>le 14</option><option value="15"${o.dateMi === '15' ? ' selected' : ''}>le 15</option></select></div>
   <div><label for="df">Date des factures fin de mois</label><select id="df"><option value="last"${o.dateFin === 'last' ? ' selected' : ''}>dernier jour du mois</option><option value="14"${o.dateFin === '14' ? ' selected' : ''}>le 14 du mois suivant</option><option value="15"${o.dateFin === '15' ? ' selected' : ''}>le 15 du mois suivant</option></select></div>`;
 export const getModel = async () => (await db.get('settings', 'model'))?.value || 'classique';
-export const modelSelectHTML = m => `<div><label for="md">Modèle de facture</label><select id="md"><option value="classique"${m === 'classique' ? ' selected' : ''}>Classique (modèle actuel)</option><option value="pro"${m === 'pro' ? ' selected' : ''}>Pro</option></select></div>`;
+export const modelSelectHTML = m => `<div><label for="md">Modèle de facture</label><select id="md"><option value="classique"${m === 'classique' ? ' selected' : ''}>Classique</option><option value="pro"${m === 'pro' ? ' selected' : ''}>Pro</option><option value="modern"${m === 'modern' ? ' selected' : ''}>Moderne</option><option value="simple"${m === 'simple' ? ' selected' : ''}>Simple (épuré)</option></select></div>`;
 export const getShowPeriod = async () => (await db.get('settings', 'showPeriod'))?.value || 'non';
 export const getDelai = async () => { const v = (await db.get('settings', 'delaiPaiement'))?.value; return v === undefined || v === '' ? 30 : Number(v); };
 export const getCity = async () => (await db.get('settings', 'city'))?.value || 'Casablanca';
@@ -22,6 +23,11 @@ export async function createInvoices(drafts, { model } = {}) {
   const legal = await getLegal(), city = await getCity(), all = await db.getAll('invoices');
   const keys = new Set(all.map(dupKey)), used = new Set(all.map(i => `${i.entrepreneurId}|${i.number}`));
   const created = [], skipped = [];
+  const pending = [...drafts].filter(d => !keys.has(dupKey(d)));
+  if (pending.length) {
+    const existingCount = all.filter(i => i.kind !== 'avoir').length;
+    await assertCreateAllowed('invoices', existingCount, { kind: 'facture' }, pending.length);
+  }
   for (const d of [...drafts].sort((a, b) => a.date.localeCompare(b.date))) {
     if (keys.has(dupKey(d))) { skipped.push(d); continue; }
     const [dy, dm] = d.date.split('-').map(Number), ck = `${d.entrepreneurId}|${dy}-${pad(dm)}`; // le numéro suit le mois de la DATE de facture

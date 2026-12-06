@@ -112,12 +112,13 @@ function pageClassic(d, v) {
 }
 
 // ---- Modèle « Pro » : en-tête marine + accent doré, colonnes sans cadres, panneau de total ----
-const NAVY = [0.043, 0.145, 0.271], GOLD = [0.78, 0.635, 0.29], SOFT = [0.91, 0.94, 0.97], WHITE = [1, 1, 1], PALE = [0.78, 0.84, 0.93], MUTED = [0.45, 0.5, 0.58];
+const NAVY = [0.043, 0.145, 0.271], TEAL = [0.02, 0.39, 0.43], GOLD = [0.78, 0.635, 0.29], SOFT = [0.91, 0.94, 0.97], WHITE = [1, 1, 1], PALE = [0.78, 0.84, 0.93], MUTED = [0.45, 0.5, 0.58];
 
 const docTitle = v => v.kind === 'bl' ? 'BON DE LIVRAISON' : v.kind === 'avoir' ? 'AVOIR' : 'FACTURE';
 function proTop(d, v) {
   const e = v.entrepreneur, c = v.client, name = `${e.nom} ${e.prenom}`.trim(), lab = v.kind === 'bl' ? '' : ((v.kind === 'commerciale' || v.kind === 'avoir') && !v.exonere ? 'Entreprise' : 'Auto-entrepreneur');
-  d.rect(0, 0, 595, 128, NAVY); d.rect(0, 128, 595, 5, GOLD);
+  const headColor = v.model === 'modern' ? TEAL : NAVY;
+  d.rect(0, 0, 595, 128, headColor); d.rect(0, 128, 595, 5, v.model === 'modern' ? [0.96, 0.72, 0.30] : GOLD);
   let nx = 40;
   const lg = logoFor(v.logoId);
   if (lg) { let h = 60, w = h * lg.w / lg.h; if (w > 120) { w = 120; h = w * lg.h / lg.w; } d.rrect(40, 30, w + 8, 68, 8, WHITE); d.image(44, 34 + (60 - h) / 2, w, h, v.logoId || 'ae'); nx = 40 + w + 8 + 16; }
@@ -172,10 +173,11 @@ function pagePro(d, v) {
   d.wrap(montantEnLettres(v.montant), 285, 10, true).forEach((l, i) => d.text(40, ty + 40 + i * 14, l, { size: 10, bold: true, italic: true, color: NAVY }));
   d.text(40, ty + 96, v.legal, { size: 8, italic: true, color: MUTED });
 
-  d.text(40, 660, `Fait à ${v.city || 'Casablanca'}, le ${fmtDate(v.date)}`, { size: 9.5, color: TXT });
-  d.text(470, 660, 'Signature', { size: 8.5, align: 'c', color: MUTED });
-  d.line(385, 725, 555, 725, [0.6, 0.65, 0.72], 1);
-  d.text(470, 740, name, { size: 9.5, bold: true, align: 'c', color: NAVY });
+  d.text(40, 674, `Fait à ${v.city || 'Casablanca'}, le ${fmtDate(v.date)}`, { size: 9.5, color: TXT });
+  d.rrect(350, 686, 205, 91, 6, SOFT);
+  d.text(452, 702, 'SIGNATURE ET CACHET', { size: 8, bold: true, align: 'c', color: MUTED });
+  d.line(370, 750, 535, 750, [0.6, 0.65, 0.72], 1);
+  d.text(452, 766, name, { size: 9, bold: true, align: 'c', color: NAVY });
 
   proFooter(d, e, name);
 }
@@ -186,13 +188,14 @@ function slimHeader(d, v, n) {
   d.text(40, 33, `${docTitle(v)} N° ${v.number}`, { size: 12, bold: true, color: WHITE }); d.text(555, 33, `Suite — page ${n}`, { size: 9, align: 'r', color: PALE });
 }
 function pageCommerciale(d, v) {
-  const { e, c, name, lab } = proTop(d, v), exo = !!v.exonere; proFooter(d, e, name, lab);
+  const { e, c, name, lab } = proTop(d, v), exo = !!v.exonere;
+  const ACCENT = v.model === 'modern' ? TEAL : v.model === 'simple' ? [0.25, 0.29, 0.33] : NAVY; proFooter(d, e, name, lab);
   const X = exo ? { q: 345, p: 450, t: 541 } : { q: 305, p: 392, v: 428, t: 541 }; let n = 1, y;
   const more = () => { d.add(); n++; slimHeader(d, v, n); proFooter(d, e, name, lab); };
-  const head = yy => { const h = { size: 8.5, bold: true, color: WHITE }; d.rect(40, yy, 515, 24, NAVY);
+  const head = yy => { const h = { size: 8.5, bold: true, color: WHITE }; d.rect(40, yy, 515, 24, ACCENT);
     d.text(54, yy + 16, 'DÉSIGNATION', h); d.text(X.q, yy + 16, 'QTÉ', { ...h, align: 'c' }); d.text(X.p, yy + 16, exo ? 'PRIX UNIT.' : 'PRIX UNIT. HT', { ...h, align: 'r' });
     if (!exo) d.text(X.v, yy + 16, 'TVA', { ...h, align: 'c' }); d.text(X.t, yy + 16, exo ? 'MONTANT' : 'MONTANT HT', { ...h, align: 'r' }); return yy + 24; };
-  if (v.kind === 'avoir') d.text(40, 280, `Avoir relatif à la facture N° ${v.avoirDeNumero} du ${fmtDate(v.avoirDeDate)}`, { size: 9.5, bold: true, color: NAVY });
+  if (v.kind === 'avoir') d.text(40, 280, `Avoir relatif à la facture N° ${v.avoirDeNumero} du ${fmtDate(v.avoirDeDate)}`, { size: 9.5, bold: true, color: ACCENT });
   y = head(290);
   v.lines.forEach((l, i) => {
     const ls = d.wrap(l.designation, exo ? 240 : 215, 9.5), h = ls.length * 13 + 10;
@@ -202,7 +205,7 @@ function pageCommerciale(d, v) {
     d.text(X.q, y + 15, String(l.quantite).replace('.', ','), { size: 9.5, align: 'c', color: TXT });
     d.text(X.p, y + 15, fmtPlain(l.prixHT), { size: 9.5, align: 'r', color: TXT });
     if (!exo) d.text(X.v, y + 15, `${l.tva}%`, { size: 9.5, align: 'c', color: TXT });
-    d.text(X.t, y + 15, fmtPlain(l.totalHT), { size: 9.5, bold: true, align: 'r', color: NAVY });
+    d.text(X.t, y + 15, fmtPlain(l.totalHT), { size: 9.5, bold: true, align: 'r', color: ACCENT });
     y += h; d.line(40, y, 555, y, [0.88, 0.9, 0.94], 0.6);
   });
   const H = 22 + (exo ? 1 : Math.max(1, v.tva.length)) * 14 + 8 + 62;
@@ -211,17 +214,19 @@ function pageCommerciale(d, v) {
   d.text(335, ty, exo ? 'Total (HT = TTC)' : 'Total HT', { size: 9.5, color: TXT }); d.text(555, ty, `${fmtPlain(v.totalHT)} MAD`, { size: 9.5, bold: true, align: 'r', color: TXT });
   if (exo) { ty += 14; d.text(335, ty, 'TVA : exonération (Art. 91 CGI)', { size: 8.5, italic: true, color: MUTED }); }
   else v.tva.forEach(t => { ty += 14; d.text(335, ty, `TVA ${t.rate}% (base ${fmtPlain(t.base)})`, { size: 9.5, color: TXT }); d.text(555, ty, `${fmtPlain(t.amount)} MAD`, { size: 9.5, align: 'r', color: TXT }); });
-  ty += 10; d.rrect(335, ty, 220, 62, 8, NAVY);
+  ty += 10; d.rrect(335, ty, 220, 62, 8, ACCENT);
   d.text(350, ty + 22, v.kind === 'avoir' ? "TOTAL DE L'AVOIR" : (exo ? 'TOTAL À PAYER' : 'TOTAL TTC'), { size: 8.5, bold: true, color: GOLD });
   d.text(541, ty + 50, `${fmtPlain(v.totalTTC)} MAD`, { size: 18, bold: true, align: 'r', color: WHITE });
   let ly = y + 24; d.text(40, ly, v.kind === 'avoir' ? 'Arrêté le présent avoir à la somme de' : 'Arrêtée la présente facture à la somme de', { size: 8.5, color: MUTED });
-  const wl = d.wrap(montantEnLettres(v.totalTTC), 270, 10, true); wl.forEach((t, k) => d.text(40, ly + 16 + k * 14, t, { size: 10, bold: true, italic: true, color: NAVY })); ly += 16 + wl.length * 14;
+  const wl = d.wrap(montantEnLettres(v.totalTTC), 270, 10, true); wl.forEach((t, k) => d.text(40, ly + 16 + k * 14, t, { size: 10, bold: true, italic: true, color: ACCENT })); ly += 16 + wl.length * 14;
   if (v.conditions) { ly += 14; d.text(40, ly, v.kind === 'avoir' ? 'Motif' : 'Conditions de paiement', { size: 8.5, bold: true, color: MUTED }); const cl = d.wrap(v.conditions, 270, 9.5); cl.forEach((t, k) => d.text(40, ly + 14 + k * 13, t, { size: 9.5, color: TXT })); ly += 14 + cl.length * 13; }
   if (v.legal) { ly += 16; d.wrap(v.legal, 270, 8).forEach((t, k) => d.text(40, ly + k * 11, t, { size: 8, italic: true, color: MUTED })); ly += 11; }
-  const sy = Math.max(ty + 62, ly) + 36;
-  d.text(40, sy, `Fait à ${v.city || 'Casablanca'}, le ${fmtDate(v.date)}`, { size: 9.5, color: TXT });
-  d.text(470, sy, 'Signature', { size: 8.5, align: 'c', color: MUTED }); d.line(385, sy + 60, 555, sy + 60, [0.6, 0.65, 0.72], 1);
-  d.text(470, sy + 75, name, { size: 9.5, bold: true, align: 'c', color: NAVY });
+  const sy = 684;
+  d.text(40, sy + 4, `Fait à ${v.city || 'Casablanca'}, le ${fmtDate(v.date)}`, { size: 9.5, color: TXT });
+  d.rrect(350, sy + 12, 205, 78, 6, SOFT);
+  d.text(452, sy + 28, 'SIGNATURE ET CACHET', { size: 8, bold: true, align: 'c', color: MUTED });
+  d.line(370, sy + 69, 535, sy + 69, [0.6, 0.65, 0.72], 1);
+  d.text(452, sy + 84, name, { size: 9, bold: true, align: 'c', color: ACCENT });
 }
 
 
@@ -247,5 +252,5 @@ function pageBL(d, v) {
   d.box(315, sy + 16, 240, 90, [0.85, 0.85, 0.85]); d.text(435, sy + 34, 'Reçu par (nom, date, cachet et signature)', { size: 8.5, align: 'c', color: MUTED });
 }
 
-export const MODELS = { classique: pageClassic, pro: pagePro };
+export const MODELS = { classique: pageClassic, simple: pageClassic, pro: pagePro, modern: pagePro };
 export function renderInvoices(invs) { const d = new Doc(); for (const v of invs) { d.add(); (v.kind === 'bl' ? pageBL : (v.kind === 'commerciale' || v.kind === 'avoir') ? pageCommerciale : (MODELS[v.model] || pageClassic))(d, v); } return d.build(); }

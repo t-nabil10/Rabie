@@ -1,5 +1,5 @@
 // Service worker : mode hors ligne. Pour publier une mise à jour, changez VERSION (les données IndexedDB ne sont pas touchées).
-const VERSION = 'v18';
+const VERSION = 'v20';
 const CACHE = 'facturation-' + VERSION;
 const ASSETS = [
  "./",
@@ -7,7 +7,6 @@ const ASSETS = [
  "manifest.json",
  "css/style.css",
  "js/app.js",
- "js/aide.js",
  "js/backup-core.js",
  "js/backup-page.js",
  "js/clients.js",
@@ -20,6 +19,8 @@ const ASSETS = [
  "js/entrepreneurs.js",
  "js/forms.js",
  "js/lock.js",
+ "js/sb-auth.js",
+ "js/aide.js",
  "js/relances.js",
  "js/pdf-assemble.js",
  "js/generate.js",

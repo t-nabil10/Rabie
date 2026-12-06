@@ -138,7 +138,7 @@ Testés : CRUD, import/export CSV, génération individuelle et en masse, doublo
 ## Version 14 — forfait gratuit et paramètres administrateur
 
 - L'essai gratuit est paramétrable en heures depuis la page Abonnement du compte administrateur.
-- Pendant les 24 heures d’essai, les quotas du forfait gratuit s’appliquent : 5 factures, 5 bons de livraison, 5 avoirs, 2 articles de stock, 2 clients et 2 entreprises (valeurs modifiables). À la fin de l’essai, l’accès aux fonctions de gestion est suspendu jusqu’à l’activation d’un abonnement.
+- Après l'essai, le compte reste utilisable avec le forfait gratuit et ses quotas : 5 factures, 5 bons de livraison, 5 avoirs, 2 articles de stock, 2 clients et 2 entreprises (valeurs modifiables).
 - Les tarifs mensuel et annuel ainsi que les quotas sont modifiables depuis Administration > Paramètres des forfaits.
 - Les limites sont contrôlées lors des créations dans l'application. Comme les données métier sont stockées dans IndexedDB côté navigateur, cette limitation côté application n'est pas une protection anti-contournement absolue.
 - Migration requise : exécuter `subscriptions-facturation-v14.sql` dans Supabase après la migration v13.
@@ -153,17 +153,31 @@ Testés : CRUD, import/export CSV, génération individuelle et en masse, doublo
 - **Verrouillage PIN** (Paramètres) : code 4 à 6 chiffres propre à l'appareil, verrouillage automatique au retour dans l'app, réinitialisation par le mot de passe Supabase. Protège l'accès à l'écran, ne chiffre pas les données.
 - Nouveaux fichiers : `js/pdf-assemble.js`, `js/relances.js`, `js/lock.js`.
 
+## Nouveautés v17 (préparation à la vente)
+- **Paywall renforcé côté serveur** : `v17-1-securite-facturation.sql` (règles d'accès strictes : impossible de s'attribuer un abonnement, prolonger l'essai, devenir admin ou valider son paiement ; justificatifs privés) et `v17-2-limites-serveur-facturation.sql` (le serveur refuse une copie synchronisée qui dépasse le forfait). Le contrôle du navigateur reste pour les messages clairs.
+- **Hors ligne fiable** : l'accès n'est plus bloqué quand le serveur est injoignable (dernier état connu conservé 14 jours) ; la création de documents hors ligne fonctionne et applique les limites connues. Les vérifications sont mises en cache (1 minute) au lieu de 4 requêtes à chaque page.
+- **Session unique** (`js/sb-auth.js`) : un seul renouvellement de jeton à la fois, fin des déconnexions aléatoires.
+- **Mot de passe oublié** (e-mail + écran « nouveau mot de passe ») et **suppression des données du cloud**.
+- **Page Aide** (`js/aide.js`) : démarrage guidé, FAQ avec recherche, diagnostic, contact du support (WhatsApp / e-mail configurables dans Supabase).
+- `GUIDE-LANCEMENT.md` : réglages Supabase, tests de sécurité à lancer, check-list avant de vendre.
 
-## Version 17 — règles d’essai et centre d’aide
-- Les limites du forfait gratuit s’appliquent dès le début de l’essai de 24 heures.
-- À l’expiration de l’essai, les pages de gestion sont verrouillées jusqu’à l’activation d’un abonnement payé. Les pages Abonnement et Aide restent accessibles.
-- Ajout d’une page Aide avec les principaux guides d’utilisation et un accès direct aux abonnements.
-- Migration Supabase `subscriptions-facturation-v17.sql` : la synchronisation distante est autorisée uniquement pendant l’essai, avec un abonnement actif ou pour l’administrateur.
-- Le contrôle des quotas reste côté application pour les données IndexedDB locales ; ce n’est pas une protection absolue contre une modification du code dans le navigateur. Exécuter aussi `subscriptions-facturation-v17.sql` dans Supabase pour suspendre la synchronisation distante après l’expiration de l’essai ou de l’abonnement.
 
-## Version 18 — Historique et notifications administrateur
-- La colonne « Actions » de l'historique n'est plus fixée à droite sur mobile : elle ne masque plus les colonnes précédentes. Le tableau reste défilable horizontalement et affiche une indication sur téléphone.
-- Ajout d'une fonction Supabase Edge `admin-notify` pour envoyer un e-mail à `t.nabil10@gmail.com` lors d'une nouvelle inscription et lors de l'envoi d'un justificatif de virement.
-- **Configuration e-mail obligatoire avant réception des messages :** créer un compte Resend, vérifier un domaine d'envoi dans Resend, puis définir les secrets Supabase `RESEND_API_KEY`, `ADMIN_EMAIL=t.nabil10@gmail.com` et `FROM_EMAIL=Facturation <notifications@votre-domaine-verifie.ma>`. Ne jamais mettre la clé Resend dans les fichiers JavaScript du site.
-- Déployer la fonction depuis le dossier du projet avec `supabase functions deploy admin-notify`. Le fichier `supabase/config.toml` désactive la vérification JWT au niveau de la passerelle parce que l'inscription peut précéder la création de session ; la fonction vérifie l'identifiant du compte via l'API Admin Supabase et, pour les paiements, vérifie que la demande appartient bien à ce compte.
-- Les notifications sont envoyées en arrière-plan : une panne du fournisseur e-mail n'empêche pas la création du compte ni l'enregistrement de la demande de paiement. Vérifier les journaux de la fonction et Resend lors du test.
+
+## Version 20 — fusion des modèles V19 et V17
+
+
+- Reprise des modèles de facture **Moderne** et **Simple**, en plus de Classique et Pro.
+- Amélioration de la zone « Signature et cachet » sur les modèles Pro/Moderne.
+- Amélioration du tableau Historique sur téléphone : défilement horizontal sans colonne Actions fixe.
+- Le contrôle d’accès est mis à jour en V21 : quotas pendant la période d’essai uniquement, puis abonnement obligatoire.
+- Message explicite lorsqu’un quota est atteint, avec indication que les données existantes sont conservées et accès direct au menu Abonnement. La génération en masse des factures vérifie le quota avant toute création afin d’éviter une génération partielle.
+- Le mécanisme V17 de session Supabase, de fonctionnement hors ligne, d’aide détaillée, de réinitialisation du mot de passe et de suppression des données cloud est conservé.
+- Ajout facultatif de la fonction Edge `supabase/functions/admin-notify` pour notifier l’administrateur lors d’une inscription ou d’une demande de paiement. Elle nécessite une configuration Supabase/Resend ; elle n’est pas active tant qu’elle n’est pas déployée et configurée.
+
+
+## Version 21 — période d’essai de 24 h, sans forfait gratuit
+- Les quotas configurés s’appliquent dès le début de la période d’essai.
+- À l’expiration de l’essai, aucun forfait gratuit ne prend le relais : un abonnement actif est nécessaire.
+- Les données déjà enregistrées ne sont pas supprimées.
+- Le contrôle est appliqué dans l’application et côté Supabase (RLS + trigger de synchronisation).
+- Exécuter `v21-essai-24h-sans-free-plan.sql` après `v17-1-securite-facturation.sql` et les scripts d’abonnement.

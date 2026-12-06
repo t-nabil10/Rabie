@@ -36,6 +36,9 @@ export async function renderDashboard(root) {
   };
   drawEnt(); root.querySelector('#dper').onchange = drawEnt;
 
+  // ---- Nouvel utilisateur : renvoi vers l'aide ----
+  if (!es.length) root.insertAdjacentHTML('afterbegin', `<div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:220px">👋 <b>Bienvenue !</b> Commencez par ajouter une entreprise, un client et un groupe, puis générez votre première facture.</span><a class="btn p" href="#aide">Guide de démarrage</a></div>`);
+
   // ---- Rappel : export comptable du mois précédent ----
   const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1);
   const prev = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`, ex = (await db.get('settings', 'exportCompta'))?.value, nPrev = inv.filter(i => i.kind !== 'bl' && i.date.slice(0, 7) === prev).length;

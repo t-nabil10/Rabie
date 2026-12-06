@@ -1,5 +1,14 @@
 import { openDB, get as dbGet } from './database.js';
 import { toast } from './ui.js';
+
+// Affiche les messages de quota d’essai et de fin de période d’essai.
+addEventListener('unhandledrejection', e => {
+  const message = e.reason?.message || String(e.reason || '');
+  if (message.startsWith('Limite de la période d’essai atteinte :') || message.startsWith('Votre période d’essai de 24 heures est terminée.')) {
+    toast(message, true);
+    e.preventDefault();
+  }
+});
 import { renderEntrepreneurs } from './entrepreneurs.js';
 import { renderClients } from './clients.js';
 import { renderGroups } from './groups.js';
@@ -15,11 +24,13 @@ import { setLogo, registerLogos } from './pdf-generator.js';
 import { renderBackup } from './backup-page.js';
 import { initBackupEngine, getStatus } from './github-backup.js';
 import { startupCheck } from './restore-manager.js';
-import { initSync, getSbStatus, sbConnected, hhmm } from './supabase-sync.js';
+import { initSync, getSbStatus, sbConnected, hhmm, handleAuthRedirect } from './supabase-sync.js';
+import { renderHelp } from './aide.js';
 import { renderSubscriptions, accessState } from './subscriptions.js';
-import { renderAide } from './aide.js';
 import { initLock, lockEnabled, lockNow } from './lock.js';
 initLock(); // verrouille AVANT tout affichage de données si un code PIN est défini
+// Lien d'e-mail Supabase ouvert dans une fenêtre déjà ouverte (le changement d'adresse ne recharge pas la page)
+addEventListener('hashchange', () => { if (handleAuthRedirect()) setTimeout(route, 0); });
 
 const ROUTES = {
   dashboard: ['Tableau de bord', renderDashboard],
@@ -35,7 +46,7 @@ const ROUTES = {
   historique: ['Historique des factures', renderHistory],
   sauvegarde: ['Sauvegarde et restauration', renderBackup],
   abonnements: ['Abonnement', renderSubscriptions],
-  aide: ['Aide', renderAide],
+  aide: ['Aide', renderHelp],
   parametres: ['Paramètres', renderSettings],
 };
 
@@ -50,6 +61,7 @@ const ICONS = {
   files: '<path d="M8 3h8l4 4v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M4 7v12a2 2 0 0 0 2 2h10"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   box: '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.2-2.5 3.6M12 17.2h.01"/>',
   more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.6c2.1.7 3.5 2.5 3.5 5.4"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>',
@@ -60,7 +72,7 @@ const ICONS = {
   sliders: '<path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
 };
 const ic = k => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
-const ROUTE_ICON = { aide: 'file', abonnements: 'user', dashboard: 'grid', entrepreneurs: 'users', clients: 'user', groupes: 'layers', generer: 'filePlus', masse: 'files', commerciale: 'file', stock: 'box', bl: 'truck', rapports: 'chart', historique: 'clock', sauvegarde: 'cloud', parametres: 'sliders' };
+const ROUTE_ICON = { abonnements: 'user', dashboard: 'grid', entrepreneurs: 'users', clients: 'user', groupes: 'layers', generer: 'filePlus', masse: 'files', commerciale: 'file', stock: 'box', bl: 'truck', rapports: 'chart', historique: 'clock', sauvegarde: 'cloud', aide: 'help', parametres: 'sliders' };
 const PRIMARY = [['dashboard', 'Accueil'], ['commerciale', 'Facture'], ['historique', 'Historique'], ['stock', 'Stock']];
 const bottom = document.getElementById('bottom'), sheet = document.getElementById('sheet');
 bottom.innerHTML = PRIMARY.map(([k, l]) => `<a href="#${k}" data-k="${k}">${ic(ROUTE_ICON[k])}<span>${l}</span></a>`).join('') + `<button type="button" id="more" aria-haspopup="dialog" aria-expanded="false">${ic('more')}<span>Plus</span></button>`;
@@ -81,8 +93,6 @@ async function route() {
     const access = await accessState();
     if (!access.logged || (!access.active && !access.admin)) { location.hash = '#abonnements'; k = 'abonnements'; }
   }
-  // Après la fin de l'essai, seules les pages Aide et Abonnement restent accessibles.
-  if (k === 'sauvegarde') { const access = await accessState(); if (access.logged && !access.active && !access.admin) { location.hash = '#abonnements'; k = 'abonnements'; } }
   const [title, fn] = ROUTES[k];
   document.getElementById('page-title').textContent = title;
   document.title = `${title} — Facturation`;
@@ -114,12 +124,7 @@ function hdrState() {
 
 document.getElementById('burger').onclick = () => side.classList.toggle('open');
 addEventListener('hashchange', route);
-setInterval(async () => {
-  const k = location.hash.slice(1);
-  if (!['abonnements','sauvegarde','aide'].includes(k)) { const a = await accessState(); if (!a.logged || (!a.active && !a.admin)) location.hash = '#abonnements'; }
-  else if (k === 'sauvegarde') { const a = await accessState(); if (a.logged && !a.active && !a.admin) location.hash = '#abonnements'; }
-}, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) route(); });
+setInterval(async () => { const k = location.hash.slice(1); if (!['abonnements','sauvegarde','aide'].includes(k)) { const a = await accessState(); if (!a.logged || (!a.active && !a.admin)) location.hash = '#abonnements'; } }, 60000);
 const LBL = { saved: 'Sauvegardé', saving: 'Sauvegarde en cours…', pending: 'En attente', error: 'Erreur de sauvegarde', disabled: 'Sauvegarde non configurée' };
 function bkState() {
   const s = getStatus(), el = document.getElementById('bk');
@@ -138,7 +143,7 @@ const typing = () => !!document.querySelector('.ov') || (/^(INPUT|SELECT|TEXTARE
 async function afterMerge() { if (typing()) { pendingRender = true; return; } pendingRender = false; registerLogos((await dbGet('settings', 'logos'))?.value); route(); }
 addEventListener('sb-merged', afterMerge); setInterval(() => { if (pendingRender) afterMerge(); }, 2500);
 netState();
-openDB().then(async () => { try { setLogo(new Uint8Array(await (await fetch('icons/logo-ae.jpg')).arrayBuffer())); } catch {} registerLogos((await dbGet('settings', 'logos'))?.value); await route(); initBackupEngine(); startupCheck(); initSync(); }).catch(e => { view.innerHTML = '<div class="empty">IndexedDB est indisponible dans ce navigateur (navigation privée ?).</div>'; console.error(e); });
+openDB().then(async () => { try { setLogo(new Uint8Array(await (await fetch('icons/logo-ae.jpg')).arrayBuffer())); } catch {} registerLogos((await dbGet('settings', 'logos'))?.value); handleAuthRedirect(); await route(); initBackupEngine(); startupCheck(); initSync(); }).catch(e => { view.innerHTML = '<div class="empty">IndexedDB est indisponible dans ce navigateur (navigation privée ?).</div>'; console.error(e); });
 
 
 // ---- PWA : service worker + notification de mise à jour ----

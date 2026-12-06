@@ -1,0 +1,13 @@
+FACTURATION V21 — INSTALLATION
+
+1. Remplacer les fichiers de l’application par le contenu de cette archive.
+2. Dans Supabase > SQL Editor, exécuter une seule fois : v21-essai-24h-sans-free-plan.sql
+   (après les scripts de sécurité et d’abonnement déjà installés).
+3. Vérifier que le compte administrateur est bien présent dans app_admins.
+4. Dans Abonnement > paramètres administrateur, définir la durée d’essai et les quotas appliqués pendant l’essai.
+
+RÈGLE D’ACCÈS
+- Pendant l’essai : quotas configurés.
+- Après expiration : abonnement actif obligatoire. Aucun forfait gratuit permanent.
+- Administrateur et abonné actif : accès sans quotas.
+- Les données existantes ne sont pas supprimées par l’expiration de l’essai.
