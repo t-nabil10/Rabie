@@ -1,2 +1,4 @@
-[functions.admin-notify]
-verify_jwt = false
+project_id = "xziuvncznegzmlavgprs"
+
+[functions.delete-account]
+verify_jwt = true
