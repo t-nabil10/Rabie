@@ -2,7 +2,7 @@ import * as db from './database.js';
 import { esc, toast, confirmDlg } from './ui.js';
 import { stockMap, applyInvoiceStock, adjustStockForEdit } from './stock.js';
 import { computeTotals, fmtPlain, montantEnLettres, addDays } from './invoice-logic.js';
-import { createCommercial, updateCommercial, showPdf, getDelai } from './invoices.js';
+import { createCommercial, updateCommercial, showPdf, getDelai, getModel, modelSelectHTML } from './invoices.js';
 
 let PREFILL = null;
 export const setPrefill = p => { PREFILL = p; };
@@ -28,6 +28,7 @@ export async function renderCommercial(root) {
     <div><label for="x">TVA</label><select id="x"><option value="tva">Soumis à TVA (taux par article)</option><option value="exo">Exonéré de TVA (auto-entrepreneur)</option></select></div>
     <div><label for="ec">Échéance (facultatif)</label><input id="ec" type="date"></div>
     <div><label for="lg">Logo</label><select id="lg">${logos.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('')}<option value="ae">Logo auto-entrepreneur</option><option value="none">Aucun logo</option></select></div>
+    ${modelSelectHTML(await getModel(), 'md')}
     ${arts.length ? '<div class="full"><label class="chk"><input type="checkbox" id="sk" checked> Sortir automatiquement du stock les articles du catalogue (décochez pour cette facture si besoin)</label></div>' : ''}
     <div class="full"><label for="p">Conditions de paiement (facultatif)</label><input id="p" placeholder="Ex. Paiement à 30 jours par virement"></div></div>
     <h3 style="margin:16px 0 8px">Articles</h3>
@@ -59,7 +60,7 @@ export async function renderCommercial(root) {
   const setRow = (tr, l) => { tr.querySelector('.l-d').value = l.designation || ''; tr.querySelector('.l-q').value = l.quantite ?? 1; tr.querySelector('.l-p').value = l.prixHT ?? ''; if (RATES.includes(Number(l.tva))) tr.querySelector('.l-t').value = l.tva; const sel = tr.querySelector('.l-a'); if (sel && l.articleId) sel.value = l.articleId; };
   $('d').addEventListener('change', () => { if (delai > 0 && !editInv) $('ec').value = addDays($('d').value, delai); });
   if (editInv) {
-    $('e').value = editInv.entrepreneurId; $('e').disabled = true; $('c').value = editInv.clientId; $('d').value = editInv.date; $('x').value = editInv.exonere ? 'exo' : 'tva'; $('lg').value = editInv.logoId || 'ae'; $('p').value = editInv.conditions || ''; $('ec').value = editInv.echeance || '';
+    $('e').value = editInv.entrepreneurId; $('e').disabled = true; $('c').value = editInv.clientId; $('d').value = editInv.date; $('x').value = editInv.exonere ? 'exo' : 'tva'; $('lg').value = editInv.logoId || 'ae'; $('md').value = editInv.model || 'pro'; $('p').value = editInv.conditions || ''; $('ec').value = editInv.echeance || '';
     if ($('sk')) $('sk').checked = !!editInv.stockOut; editInv.lines.forEach(l => { add(); setRow(body.lastElementChild, l); });
   } else if (bl) {
     $('e').value = bl.entrepreneurId; $('c').value = bl.clientId; if ($('sk')) $('sk').checked = false; $('ec').value = delai > 0 ? addDays($('d').value, delai) : '';
@@ -82,7 +83,7 @@ export async function renderCommercial(root) {
       const av = id => (sm[id]?.qty ?? 0) + (oldQ[id] || 0), short = Object.entries(need).filter(([id, n]) => n > av(id)).map(([id, n]) => `${arts.find(a => a.id === id)?.designation} (disponible ${av(id)}, demandé ${n})`);
       if (short.length && !(await confirmDlg('Stock insuffisant : ' + short.join(' ; ') + '. Créer la facture quand même ? Le stock deviendra négatif.', 'Créer quand même'))) return;
     }
-    const payload = { e: es.find(x => x.id === $('e').value), c: cs.find(x => x.id === $('c').value), date: $('d').value, lines, exonere: exo, conditions: $('p').value.trim(), logoId: $('lg').value, stockOut: sk && lines.some(l => l.articleId), echeance: $('ec').value };
+    const payload = { e: es.find(x => x.id === $('e').value), c: cs.find(x => x.id === $('c').value), date: $('d').value, lines, exonere: exo, conditions: $('p').value.trim(), logoId: $('lg').value, model: $('md').value, stockOut: sk && lines.some(l => l.articleId), echeance: $('ec').value };
     if (editInv) {
       const inv = await updateCommercial(editInv, payload); await adjustStockForEdit(editInv, inv);
       toast(`Facture ${inv.number} modifiée.`); showPdf([inv], `${inv.number}.pdf`); location.hash = '#historique'; return;

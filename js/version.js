@@ -1,2 +1,1 @@
-// Version de l’application.
-export const APP_VERSION = 'v20';
+export const APP_VERSION = '17.6-apercu-mobile';

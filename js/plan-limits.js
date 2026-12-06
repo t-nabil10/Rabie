@@ -1,11 +1,11 @@
-// Accès utilisateur : administrateur, abonnement actif ou période d’essai limitée. Aucun forfait gratuit permanent.
+// Accès utilisateur : admin / abonné / essai limité / lecture seule après expiration.
 // IMPORTANT : ce contrôle côté navigateur sert à l'expérience (messages clairs). La protection réelle des données du cloud est côté serveur
 // (voir v17-2-limites-serveur-facturation.sql) : un utilisateur qui modifierait le code de l'application ne peut pas synchroniser plus que son forfait.
 import { SB_URL, SB_KEY, readCfg, accessToken } from './sb-auth.js';
 
-export const DEFAULT_CONFIG = { monthly_price: 99, annual_price: 999, trial_hours: 24, limits: { invoices: 5, delivery: 5, credit_notes: 5, stock: 2, clients: 2, companies: 2 } };
-const CACHE_KEY = 'facturationAccess';   // dernier état connu : l'application reste utilisable hors ligne
-const OFFLINE_GRACE = 14 * 864e5;        // 14 jours hors ligne avec le dernier état connu
+export const DEFAULT_CONFIG = { monthly_price: 49, annual_price: 499, trial_hours: 24, monthly_days: 30, annual_days: 365, max_pending_requests: 3, limits: { invoices: 5, delivery: 5, credit_notes: 5, stock: 2, clients: 2, companies: 2 } };
+const CACHE_KEY = 'facturationAccess';   // dernier état connu, utilisé pour afficher l'état hors ligne
+const OFFLINE_GRACE = 14 * 864e5;        // cache d'affichage ; toute écriture est bloquée si la vérification échoue
 const TTL = 60000;                       // pas plus d'une vérification serveur par minute
 
 const noUser = () => ({ logged: false, admin: false, paid: false, subscription: null, trial: null, trialExpired: false, config: DEFAULT_CONFIG });
@@ -21,7 +21,11 @@ function derive(raw) {
   const paid = !!(sub && sub.status === 'active' && sub.ends_at && new Date(sub.ends_at).getTime() > now);
   const trialEnd = trial ? new Date(trial.starts_at).getTime() + Number(config.trial_hours ?? 24) * 3600000 : 0;
   const trialActive = !!(trial && new Date(trial.starts_at).getTime() <= now && trialEnd > now);
-  return { logged: true, admin: !!raw.admin, paid, subscription: sub, trial: trialActive && !paid ? { ...trial, ends_at: new Date(trialEnd).toISOString() } : null, trialExpired: !!trial && !trialActive && !paid, config };
+  const admin = !!raw.admin;
+  const entitled = admin || paid || trialActive;
+  return { logged: true, admin, paid, entitled, writeAllowed: entitled, readOnly: !entitled,
+    subscription: sub, trial: trialActive && !paid ? { ...trial, ends_at: new Date(trialEnd).toISOString() } : null,
+    trialActive: trialActive && !paid, trialExpired: !!trial && !trialActive && !paid, config };
 }
 const readCache = uid => { try { const c = JSON.parse(localStorage.getItem(CACHE_KEY)); return c && c.uid === (uid || '') && Date.now() - c.at < OFFLINE_GRACE ? c : null; } catch { return null; } };
 
@@ -43,7 +47,7 @@ export async function getAccess({ force = false } = {}) {
     } catch (e) {
       // Hors ligne, serveur indisponible, session expirée… : on ne bloque JAMAIS l'accès aux données de l'utilisateur.
       const cache = readCache(readCfg().userId);
-      memo = { ...derive(cache ? cache.raw : {}), logged: !!readCfg().refresh, stale: true, error: e.message || 'Serveur injoignable' };
+      memo = { ...derive(cache ? cache.raw : {}), logged: !!readCfg().refresh, stale: true, writeAllowed: false, readOnly: true, error: e.message || 'Serveur injoignable' };
       memoAt = Date.now() - (TTL - 15000); // nouvel essai dans ~15 s
       return memo;
     } finally { pending = null; }
@@ -52,17 +56,50 @@ export async function getAccess({ force = false } = {}) {
 }
 export const billingConfig = async (force = false) => (await getAccess({ force })).config;
 
+// Toutes les mutations locales passent par cette garde. En cas d'absence de vérification serveur,
+// on passe en lecture seule par sécurité : la lecture et l'export restent disponibles.
+const USER_STORES = new Set(['entrepreneurs','clients','groups','invoices','counters','settings','articles','stockMoves','bl']);
+const INTERNAL_STORES = new Set(['meta','backupLog','restoreLog']);
+export async function assertWriteAllowed(store = '') {
+  if (!USER_STORES.has(store)) return;
+  let a = await getAccess();
+  // Ne pas laisser le cache d'une minute prolonger un essai ou un abonnement déjà expiré.
+  const timeExpired = (a.trial?.ends_at && Date.parse(a.trial.ends_at) <= Date.now()) ||
+    (a.subscription?.ends_at && Date.parse(a.subscription.ends_at) <= Date.now());
+  if (timeExpired) { invalidateAccess(); a = await getAccess({ force: true }); }
+  if (!a.logged) throw new Error('Connectez-vous pour modifier vos données.');
+  if (a.stale) throw new Error('Vérification de l’abonnement impossible. Connectez-vous à Internet avant toute modification.');
+  if (!a.writeAllowed) throw new Error('Votre période d’essai est terminée. Accès en lecture seule : vous pouvez consulter et exporter vos données, mais pas les créer, modifier ou supprimer.');
+}
 const KINDS = { invoices: ['invoices', 'factures'], delivery: ['bl', 'bons de livraison'], credit_notes: ['invoices', 'avoirs'], stock: ['articles', 'articles en stock'], clients: ['clients', 'clients'], companies: ['entrepreneurs', 'entreprises'] };
-// Appelée par database.js avant toute CRÉATION d'enregistrement.
-export async function assertCreateAllowed(store, count, record = {}, requested = 1) {
+function quotaKey(store, record = {}) {
+  return store === 'invoices' ? (record.kind === 'avoir' ? 'credit_notes' : 'invoices') : store === 'bl' ? 'delivery' : store === 'articles' ? 'stock' : store === 'clients' ? 'clients' : store === 'entrepreneurs' ? 'companies' : '';
+}
+export async function assertCreateAllowed(store, count, record = {}) {
+  await assertWriteAllowed(store);
   const a = await getAccess();
-  if (!a.logged) return; // Le mode local reste géré par le module de connexion.
-  if (a.admin || a.paid) return;
-  if (!a.trial) throw new Error('Votre période d’essai de 24 heures est terminée. Vos données restent conservées sur cet appareil. Pour continuer à utiliser Facturation et synchroniser vos données, choisissez un abonnement dans le menu « Abonnement ».');
-  const key = store === 'invoices' ? (record.kind === 'avoir' ? 'credit_notes' : 'invoices') : store === 'bl' ? 'delivery' : store === 'articles' ? 'stock' : store === 'clients' ? 'clients' : store === 'entrepreneurs' ? 'companies' : '';
+  if (!a.trialActive || a.admin || a.paid) return;
+  const key = quotaKey(store, record);
   if (!key) return;
   const limit = Number(a.config.limits?.[key]);
-  if (Number.isFinite(limit) && count + Math.max(1, Number(requested) || 1) > limit) {
-    throw new Error(`Limite de la période d’essai atteinte : ${limit} ${KINDS[key][1]}. Vos données sont conservées. Pour continuer, choisissez un abonnement dans le menu « Abonnement ».`);
+  if (Number.isFinite(limit) && count >= limit) throw new Error(`Quota de l’essai atteint : ${limit} ${KINDS[key][1]}. Choisissez un abonnement pour continuer.`);
+}
+export async function assertDatasetAllowed(data = {}) {
+  const a = await getAccess();
+  if (!a.logged || a.stale || !a.writeAllowed) {
+    if (a.stale) throw new Error('Vérification de l’abonnement impossible. Connectez-vous à Internet avant toute restauration.');
+    throw new Error('Accès en lecture seule : la restauration et la modification des données nécessitent un abonnement actif ou un essai en cours.');
+  }
+  if (!a.trialActive || a.admin || a.paid) return;
+  const rows = data || {};
+  const counts = {
+    invoices: (rows.invoices || []).filter(x => x.kind !== 'avoir').length,
+    credit_notes: (rows.invoices || []).filter(x => x.kind === 'avoir').length,
+    delivery: (rows.bl || []).length, stock: (rows.articles || []).length,
+    clients: (rows.clients || []).length, companies: (rows.entrepreneurs || []).length
+  };
+  for (const [key, count] of Object.entries(counts)) {
+    const limit = Number(a.config.limits?.[key]);
+    if (Number.isFinite(limit) && count > limit) throw new Error(`La sauvegarde dépasse le quota d’essai (${KINDS[key][1]} : maximum ${limit}).`);
   }
 }

@@ -175,7 +175,6 @@ export async function signup(email, password, fullName = '') {
   const r = await fetch(SB_URL + '/auth/v1/signup', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, data: { full_name: fullName } }) });
   if (!r.ok) throw await err(r, 'création du compte refusée');
   const data = await r.json();
-  if (data.user?.id) fetch(SB_URL + '/functions/v1/admin-notify', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ event: 'signup', userId: data.user.id }) }).catch(() => {});
   if (data.access_token && data.refresh_token && data.user?.id) {
     const previousEmail = String(cfg.email || '').trim().toLowerCase();
     cfg.email = email; cfg.sync = true; session(data);

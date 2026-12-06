@@ -1,14 +1,5 @@
 import { openDB, get as dbGet } from './database.js';
 import { toast } from './ui.js';
-
-// Affiche les messages de quota d’essai et de fin de période d’essai.
-addEventListener('unhandledrejection', e => {
-  const message = e.reason?.message || String(e.reason || '');
-  if (message.startsWith('Limite de la période d’essai atteinte :') || message.startsWith('Votre période d’essai de 24 heures est terminée.')) {
-    toast(message, true);
-    e.preventDefault();
-  }
-});
 import { renderEntrepreneurs } from './entrepreneurs.js';
 import { renderClients } from './clients.js';
 import { renderGroups } from './groups.js';
@@ -88,10 +79,10 @@ document.addEventListener('focusout', () => setTimeout(() => { if (!/^(INPUT|SEL
 
 async function route() {
   let k = ROUTES[location.hash.slice(1)] ? location.hash.slice(1) : 'dashboard';
-  // Le formulaire de connexion reste accessible, mais les modules métier sont réservés aux abonnés actifs.
+  // Après l’essai, les modules restent consultables : les mutations sont bloquées dans database.js.
   if (!['abonnements','sauvegarde','aide'].includes(k)) {
     const access = await accessState();
-    if (!access.logged || (!access.active && !access.admin)) { location.hash = '#abonnements'; k = 'abonnements'; }
+    if (!access.logged) { location.hash = '#abonnements'; k = 'abonnements'; }
   }
   const [title, fn] = ROUTES[k];
   document.getElementById('page-title').textContent = title;
@@ -100,7 +91,9 @@ async function route() {
   side.classList.remove('open'); setSheet(false);
   document.querySelectorAll('#bottom [data-k], #sheet [data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === k));
   more.classList.toggle('on', !PRIMARY.some(p => p[0] === k));
-  try { await fn(view); } catch (e) { console.error(e); toast('Erreur : ' + e.message, true); }
+  try { await fn(view);
+    if (k !== 'abonnements') { const a = await accessState(); if (a.logged && a.readOnly && view.isConnected) { const note = document.createElement('div'); note.className = 'card'; note.setAttribute('role','status'); note.innerHTML = `<p class=\"warn\" style=\"margin:0\"><b>Mode lecture seule.</b> ${a.stale ? 'Vérification de l’abonnement indisponible : connectez-vous à Internet avant toute modification.' : 'Votre essai est terminé. Vous pouvez consulter et exporter vos données, mais pas les créer, modifier ou supprimer.'} <a href=\"#abonnements\">Voir les abonnements</a></p>`; view.prepend(note); } }
+  } catch (e) { console.error(e); toast('Erreur : ' + e.message, true); }
 }
 
 function netState() {

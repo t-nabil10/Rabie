@@ -1,4 +1,4 @@
-import { assertCreateAllowed } from './plan-limits.js';
+import { assertCreateAllowed, assertWriteAllowed, assertDatasetAllowed } from './plan-limits.js';
 // Couche IndexedDB. Chaque écriture "normale" incrémente la révision locale
 // (meta/revision) et marque les données comme non sauvegardées (meta/dirty) :
 // github-backup.js et restore-manager.js s'appuieront dessus (lot 3).
@@ -28,6 +28,24 @@ export function openDB() {
     r.onerror = () => rej(r.error);
   });
   return dbp;
+}
+
+
+// Suppression locale de la base appartenant au compte courant (après suppression cloud réussie).
+export async function deleteCurrentAccountDB() {
+  const name = DB_NAME;
+  if (dbp) {
+    try { const db = await dbp; db.close(); } catch {}
+  }
+  dbp = null;
+  await new Promise((resolve, reject) => {
+    const req = indexedDB.deleteDatabase(name);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error || new Error('Impossible de supprimer les données locales.'));
+    req.onblocked = () => reject(new Error('Fermez les autres onglets de Facturation puis réessayez.'));
+  });
+  DB_NAME = 'facturation';
+  activeScope = null;
 }
 
 // Chaque compte Supabase dispose de sa propre base IndexedDB sur cet appareil.
@@ -118,9 +136,12 @@ async function touch() {
 }
 
 export async function put(store, rec, { silent = false } = {}) {
-  if (['entrepreneurs','clients','invoices','bl','articles'].includes(store)) {
-    const isNew = !rec.id || !(await get(store, rec.id));
-    if (isNew) { const rows = await getAll(store); const count = store === 'invoices' ? rows.filter(x => (rec.kind === 'avoir' ? x.kind === 'avoir' : x.kind !== 'avoir')).length : rows.length; await assertCreateAllowed(store, count, rec); }
+  if (!['meta','backupLog','restoreLog'].includes(store)) {
+    if (['entrepreneurs','clients','invoices','bl','articles'].includes(store)) {
+      const isNew = !rec.id || !(await get(store, rec.id));
+      if (isNew) { const rows = await getAll(store); const count = store === 'invoices' ? rows.filter(x => (rec.kind === 'avoir' ? x.kind === 'avoir' : x.kind !== 'avoir')).length : rows.length; await assertCreateAllowed(store, count, rec); }
+      else await assertWriteAllowed(store);
+    } else await assertWriteAllowed(store);
   }
   if (!KEYED.has(store) && !rec.id) { rec.id = crypto.randomUUID(); rec.createdAt = new Date().toISOString(); }
   rec.updatedAt = new Date().toISOString();
@@ -130,6 +151,7 @@ export async function put(store, rec, { silent = false } = {}) {
 }
 
 export async function del(store, id, { silent = false } = {}) {
+  if (!['meta','backupLog','restoreLog'].includes(store)) await assertWriteAllowed(store);
   await tx(store, 'readwrite', o => o.delete(id));
   if (!silent && !NO_TOUCH.has(store)) { await tomb(store, [id]); await touch(); }
 }
@@ -150,6 +172,7 @@ export async function exportAll() {
 
 // Remplacement ATOMIQUE : tout ou rien (une seule transaction). La config GitHub locale est conservée.
 export async function replaceAll(data) {
+  await assertDatasetAllowed(data);
   const db = await openDB();
   return new Promise((res, rej) => {
     const t = db.transaction(DATA_STORES, 'readwrite');
@@ -163,7 +186,7 @@ export async function replaceAll(data) {
 }
 
 // Suppression groupée : une seule transaction et une seule révision (rapide même pour des centaines de documents).
-export async function delMany(store, ids) { await tx(store, 'readwrite', o => { for (const id of ids) o.delete(id); }); await tomb(store, ids); await touch(); }
+export async function delMany(store, ids) { await assertWriteAllowed(store); await tx(store, 'readwrite', o => { for (const id of ids) o.delete(id); }); await tomb(store, ids); await touch(); }
 
 export const getMeta = async k => (await get('meta', k))?.value;
 export const setMeta = (k, value) => put('meta', { key: k, value }, { silent: true });
