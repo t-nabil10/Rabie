@@ -101,11 +101,14 @@ body.locked{overflow:hidden}
 .lk-note{font-size:13px;color:#c5d0db;text-align:left;margin:10px 0}.lk-reset{display:grid;gap:8px;margin-top:8px}.lk-reset input{font-size:16px}
 .shake{animation:shk .35s}@keyframes shk{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 @media(prefers-reduced-motion:reduce){.shake{animation:none}}
-/* Historique : ne pas figer la colonne Actions, elle masquait les colonnes précédentes sur mobile. */
-.hist-table-wrap{max-width:100%;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
-.hist-table td.act,.hist-table th:last-child{position:static;right:auto;box-shadow:none}
-.hist-scroll-hint{display:none;color:var(--muted);font-size:12px;margin:0 0 8px}
-@media(max-width:800px){.hist-scroll-hint{display:block}.hist-table td.act{white-space:nowrap}}
+@media(max-width:800px){.nw td.act,.nw th:last-child{position:sticky;right:0;background:#fff;box-shadow:-6px 0 8px -6px #16283a26}.nw th:last-child{background:var(--bg)}}
 
 
 @media(max-width:800px){.bar .btn{white-space:normal;max-width:100%}}
+
+/* ---- Page Aide ---- */
+.faq input[type=search]{width:100%}
+.faq details{border:1px solid var(--line);border-radius:12px;padding:0 14px;margin-bottom:8px;background:#fff}
+.faq summary{padding:12px 0;font-weight:600;cursor:pointer}
+.faq-b{padding:0 0 12px;line-height:1.55}.faq-b ul,.faq-b ol{padding-left:20px;margin:6px 0}.faq-b p{margin:6px 0}
+.faq details[hidden]{display:none}
