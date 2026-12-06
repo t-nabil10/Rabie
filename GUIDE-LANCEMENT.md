@@ -4,11 +4,11 @@ Liste à suivre **dans l'ordre** avant d'ouvrir l'application à des clients pay
 
 ## 1. Base de données (Supabase > SQL Editor)
 1. Déjà faits normalement : `supabase-facturation.sql`, `subscriptions-facturation-v13…`, `subscriptions-facturation.sql` (v14).
-2. Exécuter **`v17-1-securite-facturation.sql`** puis **`v21-essai-24h-sans-free-plan.sql`** (ce dernier remplace l’ancien contrôle des quotas gratuits). (relançables sans danger).
+2. Exécuter **`v17-1-securite-facturation.sql`** puis **`v17-2-limites-serveur-facturation.sql`** (relançables sans danger).
 3. Vous déclarer administrateur (une seule fois) :
    `insert into public.app_admins(user_id) select id from auth.users where email = 'VOTRE_EMAIL';`
 4. Remplir **Table Editor > app_payment_settings** : titulaire, banque, RIB/IBAN, instructions, et le support (`support_whatsapp` au format 2126XXXXXXXX, `support_email`, `support_hours`).
-5. Vérifier les tarifs, la durée d'essai et les quotas de la période d’essai dans l'application (menu Abonnement, en tant qu'administrateur).
+5. Vérifier les tarifs, la durée d'essai et les quotas gratuits dans l'application (menu Abonnement, en tant qu'administrateur).
 
 ## 2. Réglages Supabase (Authentication)
 - **Providers > Email** : activer **Confirm email** (sinon chacun peut créer des comptes illimités et relancer des essais gratuits).
@@ -42,9 +42,9 @@ H=(-H "apikey: $KEY" -H "Authorization: Bearer $TOKEN" -H "Content-Type: applica
 | 8 | Lire les demandes des autres | `curl -s "$URL/rest/v1/payment_requests?select=*" "${H[@]}"` | uniquement VOS demandes |
 | 9 | Accès sans connexion | `curl -i "$URL/rest/v1/sync_facturation?select=*" -H "apikey: $KEY"` | **401/403** ou `[]` |
 | 10 | Justificatif dans le dossier d'un autre | `curl -i -X POST "$URL/storage/v1/object/payment-proofs/AUTRE-UUID/x.png" -H "apikey: $KEY" -H "Authorization: Bearer $TOKEN" -H "Content-Type: image/png" --data-binary @x.png` | **403** |
-| 11 | Dépasser le période d’essai par la synchro | envoyer (POST/PATCH `sync_facturation`) un `data` dont `data.data.invoices` contient plus de factures que le quota | erreur « **Limite du période d’essai atteinte pour la synchronisation** » |
+| 11 | Dépasser le forfait gratuit par la synchro | envoyer (POST/PATCH `sync_facturation`) un `data` dont `data.data.invoices` contient plus de factures que le quota | erreur « **Limite du forfait gratuit atteinte pour la synchronisation** » |
 
-Le test 11 se fait aussi dans l'application : avec un compte en période d’essai, ajouter des factures en modifiant le code (console du navigateur) puis lancer la synchronisation : le serveur refuse.
+Le test 11 se fait aussi dans l'application : avec un compte gratuit, ajouter des factures en modifiant le code (console du navigateur) puis lancer la synchronisation : le serveur refuse.
 
 ## 4. Tests fonctionnels (2 appareils réels : Android + iPhone, plus un PC)
 - Création de compte, e-mail de confirmation, connexion, déconnexion.
@@ -61,4 +61,4 @@ Le test 11 se fait aussi dans l'application : avec un compte en période d’ess
 - **Paiements** : le virement est validé à la main : prévoir un délai de réponse annoncé et un processus de facturation de vos propres abonnements.
 - **Support** : renseigner WhatsApp/e-mail dans `app_payment_settings` ; répondre sous un délai annoncé.
 - **Suivi** : surveiller l'espace disque et les erreurs dans Supabase ; sauvegarder régulièrement la base (plan Pro).
-- **Limites connues** : les quotas du période d’essai comptent les éléments présents (supprimer puis recréer des factures contourne le quota local) ; l'application reste utilisable hors synchronisation sans abonnement : c'est la copie cloud, le multi-appareils et la sauvegarde qui sont protégés côté serveur.
+- **Limites connues** : les quotas du forfait gratuit comptent les éléments présents (supprimer puis recréer des factures contourne le quota local) ; l'application reste utilisable hors synchronisation sans abonnement : c'est la copie cloud, le multi-appareils et la sauvegarde qui sont protégés côté serveur.

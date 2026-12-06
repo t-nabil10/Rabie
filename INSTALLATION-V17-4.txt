@@ -1,0 +1,34 @@
+FACTURATION V17.4 — INSTALLATION
+
+1) Mettre à jour le site
+- Remplacer les fichiers du site par le contenu de cette archive.
+- Le Service Worker a été versionné en v17.4 pour forcer le chargement des nouveaux fichiers.
+
+2) Mettre à jour Supabase
+- Ouvrir Supabase > SQL Editor.
+- Exécuter le fichier v17-4-parametres-et-suppression-compte.sql.
+
+3) Déployer la fonction de suppression de compte
+Prérequis : Supabase CLI installé, terminal ouvert dans le dossier du projet et projet Supabase lié.
+Commandes :
+  supabase login
+  supabase link --project-ref xziuvncznegzmlavgprs
+  supabase functions deploy delete-account
+
+La fonction utilise les variables d'environnement serveur Supabase : SUPABASE_URL,
+SUPABASE_ANON_KEY et SUPABASE_SERVICE_ROLE_KEY. Ne jamais copier la clé service_role
+ni dans index.html, ni dans un fichier JS, ni dans GitHub Pages.
+
+4) Vérifier
+- Se connecter avec le compte administrateur.
+- Ouvrir Abonnement : modifier un prix, une durée, un quota puis enregistrer.
+- Modifier les coordonnées bancaires et vérifier leur affichage dans un compte utilisateur.
+- Tester la suppression avec un compte utilisateur de test, jamais avec le compte principal.
+
+ATTENTION
+- La suppression efface le compte Auth, les lignes liées par ON DELETE CASCADE, les
+  justificatifs du bucket payment-proofs et la base locale de l'appareil courant.
+- Elle n'efface pas automatiquement les données IndexedDB des autres appareils ni les
+  sauvegardes déjà envoyées dans un dépôt GitHub privé.
+- Faire une sauvegarde avant le test. Ne pas tester la suppression avec le compte admin
+  principal tant que la procédure n'a pas été vérifiée avec un compte de test.

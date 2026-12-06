@@ -129,7 +129,7 @@ Testés : CRUD, import/export CSV, génération individuelle et en masse, doublo
 ## 8. Comptes clients et abonnements (v13)
 
 - Chaque nouveau compte bénéficie automatiquement d'une **période d'essai gratuite de 24 heures**, démarrée à la création du compte. Le déclencheur Supabase crée l'essai et empêche de le réinitialiser lors d'une nouvelle connexion.
-- Tarifs après l'essai : **99 DH / 30 jours** et **999 DH / 365 jours**. Paiement par **virement bancaire uniquement** ; le client téléverse un reçu (JPG, PNG ou PDF, 5 Mo max).
+- Tarifs après l'essai : **49 DH / 30 jours** et **499 DH / 365 jours**. Paiement par **virement bancaire uniquement** ; le client téléverse un reçu (JPG, PNG ou PDF, 5 Mo max).
 - L'administrateur consulte les demandes dans **Abonnement**, ouvre le justificatif privé, puis valide ou refuse. La validation démarre la durée d'abonnement à la date d'approbation.
 - Les coordonnées bancaires restent vides au départ. Pour les renseigner plus tard : Supabase > **Table Editor** > table `app_payment_settings` > modifier la ligne dont `id` vaut `true` > remplir `account_holder`, `bank_name`, `rib`, `iban` (facultatif) et `instructions` > **Save**. Elles s'afficheront automatiquement dans la page Abonnement des clients.
 - Exécuter d'abord `supabase-facturation.sql`, puis `subscriptions-facturation.sql` dans Supabase > SQL Editor. Après création du compte administrateur, exécuter la commande d'ajout à `app_admins` indiquée à la fin du SQL.
@@ -163,21 +163,60 @@ Testés : CRUD, import/export CSV, génération individuelle et en masse, doublo
 
 
 
-## Version 20 — fusion des modèles V19 et V17
+## Correctif Trial / lecture seule (V17.1)
+
+Ce correctif remplace les anciennes règles « forfait gratuit après essai » décrites dans les notes historiques des versions antérieures.
+
+Après les scripts `v17-1-securite-facturation.sql` et `v17-2-limites-serveur-facturation.sql`, exécuter `v17-3-trial-readonly.sql` dans Supabase SQL Editor.
+
+- Pendant les 24 heures d’essai : quotas limités appliqués dans l’application et sur le serveur.
+- Après expiration : consultation et export autorisés ; création, modification, suppression et restauration bloquées.
+- Abonnement actif ou administrateur : écriture autorisée.
+- Si la vérification serveur est indisponible : lecture seule par sécurité jusqu’au rétablissement de la connexion.
+- Tarifs configurés : 49 DH/mois et 499 DH/an.
+
+Important : ce correctif protège les écritures via l’application et la synchronisation Supabase. Il ne peut pas empêcher une personne ayant un accès physique au navigateur ou aux outils développeur de modifier ses propres données locales ; les modifications ne seront toutefois pas acceptées par le serveur après expiration.
 
 
-- Reprise des modèles de facture **Moderne** et **Simple**, en plus de Classique et Pro.
-- Amélioration de la zone « Signature et cachet » sur les modèles Pro/Moderne.
-- Amélioration du tableau Historique sur téléphone : défilement horizontal sans colonne Actions fixe.
-- Le contrôle d’accès est mis à jour en V21 : quotas pendant la période d’essai uniquement, puis abonnement obligatoire.
-- Message explicite lorsqu’un quota est atteint, avec indication que les données existantes sont conservées et accès direct au menu Abonnement. La génération en masse des factures vérifie le quota avant toute création afin d’éviter une génération partielle.
-- Le mécanisme V17 de session Supabase, de fonctionnement hors ligne, d’aide détaillée, de réinitialisation du mot de passe et de suppression des données cloud est conservé.
-- Ajout facultatif de la fonction Edge `supabase/functions/admin-notify` pour notifier l’administrateur lors d’une inscription ou d’une demande de paiement. Elle nécessite une configuration Supabase/Resend ; elle n’est pas active tant qu’elle n’est pas déployée et configurée.
+## V17.4 — paramètres administrables et suppression du compte
 
+La page **Abonnement** de l'administrateur permet maintenant de modifier depuis l'application :
+- prix mensuel et annuel ;
+- durée d'essai ;
+- quotas de l'essai (factures, avoirs, BL, articles, clients, entreprises) ;
+- durée des abonnements mensuel et annuel ;
+- nombre maximal de demandes de paiement en attente ;
+- coordonnées bancaires et instructions affichées aux utilisateurs.
 
-## Version 21 — période d’essai de 24 h, sans forfait gratuit
-- Les quotas configurés s’appliquent dès le début de la période d’essai.
-- À l’expiration de l’essai, aucun forfait gratuit ne prend le relais : un abonnement actif est nécessaire.
-- Les données déjà enregistrées ne sont pas supprimées.
-- Le contrôle est appliqué dans l’application et côté Supabase (RLS + trigger de synchronisation).
-- Exécuter `v21-essai-24h-sans-free-plan.sql` après `v17-1-securite-facturation.sql` et les scripts d’abonnement.
+Les valeurs sont enregistrées dans `app_billing_config` et `app_payment_settings` sur Supabase. Les contrôles RLS limitent leur modification à l'administrateur.
+
+### Mise à jour Supabase V17.4
+
+1. Ouvrez **Supabase → SQL Editor**.
+2. Exécutez le fichier `v17-4-parametres-et-suppression-compte.sql`.
+3. Déployez la fonction Edge `delete-account` avec Supabase CLI :
+
+```bash
+supabase functions deploy delete-account
+```
+
+La fonction utilise les variables serveur Supabase `SUPABASE_URL`, `SUPABASE_ANON_KEY` et `SUPABASE_SERVICE_ROLE_KEY`. La clé `SERVICE_ROLE` reste exclusivement côté serveur et ne doit jamais être ajoutée au JavaScript du site.
+
+### Suppression du compte utilisateur
+
+Dans **Abonnement → Zone dangereuse**, l'utilisateur tape `SUPPRIMER`, puis confirme. La fonction serveur vérifie sa session, supprime ses justificatifs du bucket privé `payment-proofs`, puis supprime son utilisateur Auth. Les enregistrements ayant une clé étrangère `ON DELETE CASCADE` sont supprimés par PostgreSQL. La base IndexedDB du compte est ensuite supprimée sur l'appareil courant.
+
+**Limites à connaître :** la suppression ne peut pas effacer automatiquement les bases locales des autres appareils ni les sauvegardes déjà envoyées vers un dépôt GitHub privé. L'utilisateur doit supprimer ces sauvegardes externes séparément. Les données soumises à une obligation légale de conservation doivent être traitées selon cette obligation.
+
+## Nouveautés v17.5 — nouveaux modèles de facture
+- **Quatre modèles réellement différents** (Paramètres, génération, facture commerciale, avoirs) :
+  - **Classique** : inchangé.
+  - **Pro** : bandeau marine et accent doré.
+  - **Simple (épuré)** : noir et blanc, filets fins, sans aucune couleur de fond — idéal pour l'impression.
+  - **Moderne** : bandeau fin, cartes arrondies teintées, pastille du numéro et accent turquoise.
+- **Cachet et signature en bas de page** : deux cadres côte à côte « CACHET » et « SIGNATURE » (Simple et Moderne), cadre « Signature et cachet » (Pro, Classique), toujours juste au-dessus du pied de page, même sur les factures de plusieurs pages.
+- **Facture commerciale** : choix du modèle dans le formulaire (modifiable ensuite) ; les avoirs reprennent le modèle de la facture d'origine.
+
+## v17.6 — aperçu sur téléphone
+- Sur **Android, iPhone et iPad**, l'aperçu des factures est désormais **dessiné par l'application** (toutes les pages, boutons − / + pour zoomer) : les navigateurs de téléphone n'affichent pas un PDF dans une page. Le PDF téléchargé ou partagé est identique. Sur ordinateur, l'aperçu PDF habituel est conservé.
+
