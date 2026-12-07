@@ -1,1 +1,1 @@
-export const APP_VERSION = '17.10.0-comptabilite-ventes';
+export const APP_VERSION = '17.11.0-comptabilite-partie-double';

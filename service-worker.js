@@ -1,5 +1,5 @@
 // Service worker : mode hors ligne. Pour publier une mise à jour, changez VERSION (les données IndexedDB ne sont pas touchées).
-const VERSION = 'v17.10.0-comptabilite-ventes';
+const VERSION = 'v17.11.0-comptabilite-partie-double';
 const CACHE = 'facturation-' + VERSION;
 const ASSETS = [
  "./",
@@ -12,6 +12,7 @@ const ASSETS = [
  "js/clients.js",
  "js/commercial.js",
  "js/comptabilite.js",
+ "js/ledger.js",
  "js/crud.js",
  "js/csv.js",
  "js/dashboard.js",
