@@ -144,6 +144,25 @@ export async function renderLedger(root, invoices, companies) {
       <details style="margin-top:12px"><summary><b>Configurer les taux TVA proposés à la saisie</b></summary><p style="font-size:12px;color:var(--muted)">Saisissez les taux séparés par des virgules (ex. 0, 7, 10, 14, 20). Cette liste sera utilisée pour les prochaines saisies d’articles/factures, achats et charges ; les anciennes pièces conservent leurs taux.</p><div class="bar"><input id="vat-rates" aria-label="Taux TVA" style="max-width:260px"><button class="btn" id="vat-rates-save">Enregistrer les taux</button></div></details>
       <p style="font-size:12px;color:var(--muted);margin-bottom:0">Le solde affiché = TVA collectée − TVA déductible. Un solde positif indique une TVA nette à payer ; un solde négatif indique un crédit théorique. La déductibilité dépend des justificatifs et règles fiscales applicables : vérifiez avec votre comptable avant déclaration.</p>
     </details>
+    <details open style="margin-top:18px" id="fixed-assets-work">
+      <summary><b>Gestion des immobilisations — registre et amortissements</b></summary>
+      <p style="font-size:13px;color:var(--muted)">Enregistrez les immobilisations de chaque entreprise et consultez leur plan d’amortissement linéaire. Les calculs sont indicatifs, au prorata temporis à partir de la date de mise en service. Vérifiez les valeurs, durées, comptes et règles fiscales/comptables avant validation.</p>
+      <div class="fg" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-top:10px">
+        <div><label for="fa-company">Entreprise</label><select id="fa-company"><option value="">— Choisir —</option>${companies.map(c=>`<option value="${esc(c.id)}">${esc(`${c.nom||''} ${c.prenom||''}`.trim())}</option>`).join('')}</select></div>
+        <div><label for="fa-name">Désignation</label><input id="fa-name" maxlength="120" placeholder="Ordinateur, véhicule…"></div>
+        <div><label for="fa-ref">Référence / facture</label><input id="fa-ref" maxlength="80" placeholder="N° facture d’achat"></div>
+        <div><label for="fa-acq">Date d’acquisition</label><input id="fa-acq" type="date"></div>
+        <div><label for="fa-start">Date de mise en service</label><input id="fa-start" type="date"></div>
+        <div><label for="fa-cost">Valeur d’origine (DH)</label><input id="fa-cost" type="number" min="0.01" step="0.01" placeholder="0,00"></div>
+        <div><label for="fa-residual">Valeur résiduelle (DH)</label><input id="fa-residual" type="number" min="0" step="0.01" value="0"></div>
+        <div><label for="fa-life">Durée (années)</label><input id="fa-life" type="number" min="1" max="100" step="1" placeholder="5"></div>
+        <div><label for="fa-asset-account">Compte d’immobilisation</label><select id="fa-asset-account"><option value="">— Compte classe 2 —</option>${[...glAccounts.entries()].filter(([c])=>String(c).startsWith('2')).sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true})).map(([c,t])=>`<option value="${esc(c)}">${esc(c)} — ${esc(t)}</option>`).join('')}</select></div>
+        <div><label for="fa-expense-account">Compte de dotation</label><select id="fa-expense-account"><option value="">— Compte classe 6 —</option>${[...glAccounts.entries()].filter(([c])=>String(c).startsWith('6')).sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true})).map(([c,t])=>`<option value="${esc(c)}">${esc(c)} — ${esc(t)}</option>`).join('')}</select></div>
+        <div><label for="fa-depr-account">Compte amortissements</label><select id="fa-depr-account"><option value="">— Compte classe 2 —</option>${[...glAccounts.entries()].filter(([c])=>String(c).startsWith('2')).sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true})).map(([c,t])=>`<option value="${esc(c)}">${esc(c)} — ${esc(t)}</option>`).join('')}</select></div>
+      </div>
+      <div class="bar" style="margin-top:10px"><button class="btn p" id="fa-save">Ajouter l’immobilisation</button><span style="font-size:12px;color:var(--muted)">Méthode disponible : linéaire. Les comptes doivent exister dans le plan comptable.</span></div>
+      <div id="fa-summary"></div><div id="fa-table"></div>
+    </details>
     <details open style="margin-top:18px" id="year-end-work">
       <summary><b>Travaux de fin d’exercice — inventaire et régularisations</b></summary>
       <p style="font-size:13px;color:var(--muted)">Préparez les écritures d’inventaire en brouillon : variation de stock, amortissements, provisions, charges constatées d’avance, produits constatés d’avance, factures non parvenues et factures à établir. Chaque écriture est équilibrée automatiquement (débit = crédit), reste modifiable uniquement avant validation et est conservée dans le journal. Les comptes proposés doivent être définis et vérifiés selon le PCGE de votre entreprise.</p>
@@ -154,6 +173,7 @@ export async function renderLedger(root, invoices, companies) {
         <div><label for="ye-date">Date de l’écriture</label><input id="ye-date" type="date" required></div>
         <div><label for="ye-reference">Référence / justificatif</label><input id="ye-reference" maxlength="80" placeholder="Inventaire, facture, calcul…"></div>
       </div>
+      <div id="ye-specific-fields" class="card" style="margin-top:10px;padding:12px;background:var(--surface, #f8fafc)"></div>
       <div class="fg" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-top:10px">
         <div><label for="ye-description">Libellé détaillé</label><input id="ye-description" maxlength="220" placeholder="Ex. Dotation amortissement matériel" required></div>
         <div><label for="ye-debit">Compte à débiter</label><select id="ye-debit"><option value="">— Choisir un compte —</option></select></div>
@@ -207,8 +227,86 @@ export async function renderLedger(root, invoices, companies) {
   glAccount.insertAdjacentHTML('beforeend', [...glAccounts.entries()].sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true})).map(([code,title])=>`<option value="${esc(code)}">${esc(code)} — ${esc(title)}</option>`).join(''));
   const yearEndAccountOptions=[...glAccounts.entries()].sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true})).map(([code,title])=>`<option value="${esc(code)}">${esc(code)} — ${esc(title)}</option>`).join('');
   ['ye-debit','ye-credit'].forEach(id=>$ (id).insertAdjacentHTML('beforeend',yearEndAccountOptions));
+  // Registre des immobilisations et plans d’amortissement linéaire.
+  let fixedAssets = await getArraySetting('accounting_fixed_assets');
+  const faRound = n => Math.round((Number(n||0)+Number.EPSILON)*100)/100;
+  const faEsc = v => esc(String(v??''));
+  const faPlan = (asset, year) => {
+    const start = new Date(`${asset.startDate}T00:00:00Z`), y0 = new Date(`${year}-01-01T00:00:00Z`), y1 = new Date(`${Number(year)+1}-01-01T00:00:00Z`);
+    const end = new Date(start); end.setUTCFullYear(end.getUTCFullYear()+Number(asset.life)); end.setUTCDate(end.getUTCDate()-1);
+    const periodStart = new Date(Math.max(start.getTime(), y0.getTime())), periodEnd = new Date(Math.min(end.getTime(), y1.getTime()-86400000));
+    const days = periodEnd >= periodStart ? Math.floor((periodEnd-periodStart)/86400000)+1 : 0;
+    const daysYear = (y1-y0)/86400000, base = Math.max(0, Number(asset.cost)-Number(asset.residual||0));
+    const annual = base/Number(asset.life), priorEnd = new Date(`${Number(year)-1}-12-31T00:00:00Z`);
+    const priorDays = priorEnd >= start ? Math.min(Number(asset.life)*daysYear, Math.floor((Math.min(priorEnd,end)-start)/86400000)+1) : 0;
+    const prior = faRound(Math.min(base, annual*Math.max(0,priorDays/daysYear)));
+    const amount = faRound(Math.min(Math.max(0,base-prior), annual*days/daysYear));
+    return {amount,prior,cumulative:faRound(Math.min(base,prior+amount)),vnc:faRound(Math.max(Number(asset.residual||0),Number(asset.cost)-Math.min(base,prior+amount))),days,annual:faRound(annual)};
+  };
+  const drawFixedAssets = () => {
+    const companyId=$('fa-company').value, list=fixedAssets.filter(a=>!companyId||a.companyId===companyId);
+    $('fa-summary').innerHTML=`<div class="stats"><div class="stat"><b>${list.length}</b><span>Immobilisations</span></div><div class="stat"><b>${fmtMAD(list.reduce((n,a)=>n+Number(a.cost||0),0))} DH</b><span>Valeur d’origine</span></div></div>`;
+    $('fa-table').innerHTML=list.length?`<div class="tw"><table style="min-width:1050px"><thead><tr><th>Entreprise</th><th>Immobilisation</th><th>Acquisition / mise en service</th><th>Valeur</th><th>Durée</th><th>Exercice</th><th>Dotation</th><th>Cumul</th><th>VNC</th><th>Action</th></tr></thead><tbody>${list.flatMap(a=>{const endDate=new Date(`${a.startDate}T00:00:00Z`);endDate.setUTCFullYear(endDate.getUTCFullYear()+Number(a.life));endDate.setUTCDate(endDate.getUTCDate()-1);const count=Math.max(1,Math.min(101,endDate.getUTCFullYear()-Number(a.startDate.slice(0,4))+1));const years=Array.from({length:count},(_,i)=>Number(a.startDate.slice(0,4))+i);return years.map(y=>{const plan=faPlan(a,y),company=companies.find(c=>c.id===a.companyId),posted=existing.some(e=>e.fixedAssetId===a.id&&e.fixedAssetYear===y);return `<tr><td>${faEsc(`${company?.nom||''} ${company?.prenom||''}`.trim())}</td><td><b>${faEsc(a.name)}</b><br><small>${faEsc(a.reference||'')}</small></td><td>${faEsc(a.acquisitionDate)} / ${faEsc(a.startDate)}</td><td>${fmtMAD(a.cost)} DH</td><td>${a.life} ans</td><td>${y}</td><td>${fmtMAD(plan.amount)} DH</td><td>${fmtMAD(plan.cumulative)} DH</td><td>${fmtMAD(plan.vnc)} DH</td><td>${plan.amount>0?(posted?'<b>Écriture créée</b>':`<button class="btn s" data-fa-post="${faEsc(a.id)}" data-fa-year="${y}">Créer OD brouillon</button>`):'—'}</td></tr>`})}).join('')}</tbody></table></div>`:'<p class="empty">Aucune immobilisation enregistrée pour cette entreprise.</p>';
+  };
+  $('fa-save').onclick=async()=>{
+    const companyId=$('fa-company').value,name=$('fa-name').value.trim(),reference=$('fa-ref').value.trim(),acq=$('fa-acq').value,startDate=$('fa-start').value,cost=faRound($('fa-cost').value),residual=faRound($('fa-residual').value),life=Number($('fa-life').value),assetAccount=$('fa-asset-account').value,expenseAccount=$('fa-expense-account').value,deprAccount=$('fa-depr-account').value;
+    if(!companyId||!name||!acq||!startDate||acq>startDate||!(cost>0)||residual<0||residual>=cost||!Number.isInteger(life)||life<1||life>100||!assetAccount||!expenseAccount||!deprAccount||assetAccount===deprAccount)return toast('Complétez les informations, dates, valeurs et trois comptes distincts/appropriés.',true);
+    const company=companies.find(c=>c.id===companyId),stamp=new Date().toISOString();
+    fixedAssets.push({id:`fa-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,companyId,company:`${company?.nom||''} ${company?.prenom||''}`.trim(),name,reference,acquisitionDate:acq,startDate,cost,residual,life,assetAccount,expenseAccount,deprAccount,method:'lineaire',createdAt:stamp});
+    await setSetting('accounting_fixed_assets',fixedAssets);['fa-name','fa-ref','fa-acq','fa-start','fa-cost','fa-residual','fa-life'].forEach(id=>$(id).value='');drawFixedAssets();toast('Immobilisation enregistrée. Consultez le plan avant de créer une OD.');
+  };
+  $('fa-company').addEventListener('change',drawFixedAssets);
+  $('fa-table').addEventListener('click',async e=>{
+    const b=e.target.closest('[data-fa-post]');if(!b)return;const asset=fixedAssets.find(a=>a.id===b.dataset.faPost),year=Number(b.dataset.faYear);if(!asset)return;
+    if(existing.some(x=>x.fixedAssetId===asset.id&&x.fixedAssetYear===year))return toast('Une écriture existe déjà pour cette immobilisation et cet exercice.',true);
+    const plan=faPlan(asset,year);if(!(plan.amount>0))return toast('Aucune dotation à comptabiliser pour cet exercice.',true);
+    const company=companies.find(c=>c.id===asset.companyId),stamp=new Date().toISOString(),id=`fa-depr-${asset.id}-${year}`;
+    const lines=[{account:asset.expenseAccount,label:label(asset.expenseAccount)||'Dotation aux amortissements',debit:plan.amount,credit:0},{account:asset.deprAccount,label:label(asset.deprAccount)||'Amortissements cumulés',debit:0,credit:plan.amount}];
+    existing.push({id,sourceId:id,sourceNumber:asset.reference||'',date:`${year}-12-31`,journal:'OD',description:`Dotation amortissement — ${asset.name} (${year})`,companyId:asset.companyId,company:`${company?.nom||''} ${company?.prenom||''}`.trim(),status:'brouillon',auto:false,fixedAssetId:asset.id,fixedAssetYear:year,lines,debit:plan.amount,credit:plan.amount,createdAt:stamp,updatedAt:stamp});
+    await setSetting('accounting_entries',existing);draw();drawFinancialStatements();drawGeneralBalance();drawFixedAssets();toast('OD créée en brouillon. Vérifiez le compte et le tableau avant validation.');
+  });
+  drawFixedAssets();
   const yeToday=todayISO(); $('ye-year').value=yeToday.slice(0,4); $('ye-date').value=`${yeToday.slice(0,4)}-12-31`;
   const yeTypes={stock:'Inventaire / variation des stocks',depreciation:'Amortissements',provision:'Provisions',cca:'Charges constatées d’avance (CCA)',pca:'Produits constatés d’avance (PCA)',fnp:'Factures non parvenues (FNP)',fae:'Factures à établir (FAE)',regularisation:'Autre régularisation / correction'};
+  const yeField=(id,title,type='number',extra='')=>`<div><label for="${id}">${title}</label><input id="${id}" type="${type}" ${extra}></div>`;
+  const yeSpecific=()=>{
+    const type=$('ye-type').value, year=$('ye-year').value;
+    let html='';
+    if(type==='depreciation') html=`<b>Calcul de l’amortissement linéaire</b><p class="muted" style="font-size:12px">Renseignez les données de la fiche immobilisation. La dotation est calculée au prorata temporis sur l’exercice sélectionné. Vérifiez la durée, la date de mise en service et les comptes avec votre comptable.</p><div class="fg" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">${yeField('ye-asset-name','Immobilisation','text','placeholder="Ordinateur, véhicule…"')}${yeField('ye-acq-date','Date d’acquisition','date')}${yeField('ye-start-date','Date de mise en service','date')}${yeField('ye-gross','Valeur d’origine (DH)')}${yeField('ye-life','Durée (années)')}${yeField('ye-prior-depr','Amortissements antérieurs cumulés (DH)')}</div><div class="bar"><button type="button" class="btn s" id="ye-calc">Calculer la dotation</button><span id="ye-calc-result" style="font-size:12px;color:var(--muted)">Le montant calculé sera reporté dans Montant (DH).</span></div>`;
+    else if(type==='stock') html=`<b>Inventaire physique des stocks</b><p style="font-size:12px;color:var(--muted)">Saisissez les valeurs justifiées par l’inventaire d’ouverture et l’inventaire physique de clôture. Le système calcule l’écart absolu ; choisissez ensuite les comptes adaptés au type de stock et au sens de variation.</p><div class="fg" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">${yeField('ye-stock-open','Stock initial valorisé (DH)')}${yeField('ye-stock-close','Stock final valorisé (DH)')}</div><div class="bar"><button type="button" class="btn s" id="ye-calc">Calculer la variation</button><span id="ye-calc-result" style="font-size:12px;color:var(--muted)"></span></div>`;
+    else if(type==='cca'||type==='pca') html=`<b>Régularisation temporelle — ${type.toUpperCase()}</b><p style="font-size:12px;color:var(--muted)">Indiquez le montant HT concerné et la période couverte. Le calcul estime la part rattachée à l’exercice suivant, au prorata des jours. Vérifiez le traitement TVA et les règles de rattachement.</p><div class="fg" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">${yeField('ye-period-amount','Montant à répartir (DH)')}${yeField('ye-period-start','Début de période','date')}${yeField('ye-period-end','Fin de période','date')}</div><div class="bar"><button type="button" class="btn s" id="ye-calc">Calculer la part à régulariser</button><span id="ye-calc-result" style="font-size:12px;color:var(--muted)"></span></div>`;
+    else if(type==='provision') html=`<b>Évaluation de la provision</b><p style="font-size:12px;color:var(--muted)">Saisissez le montant estimé et documenté du risque ou de la dépréciation. Joignez une référence justificative et faites valider l’estimation par votre comptable.</p>${yeField('ye-provision-reason','Nature du risque / élément','text','placeholder="Litige, créance douteuse…"')}${yeField('ye-provision-amount','Montant estimé (DH)')}`;
+    else if(type==='fnp'||type==='fae') html=`<b>${type.toUpperCase()} — pièce justificative</b><p style="font-size:12px;color:var(--muted)">Saisissez le montant HT justifié par la réception de biens / services (${type==='fnp'?'facture fournisseur non reçue':'prestation réalisée ou livraison effectuée non facturée'}). La TVA éventuelle doit être traitée séparément selon les justificatifs et règles applicables.</p>${yeField('ye-support-amount','Montant HT justifié (DH)')}${yeField('ye-support-party','Fournisseur / client','text','placeholder="Nom du tiers"')}`;
+    else html=`<b>Régularisation manuelle</b><p style="font-size:12px;color:var(--muted)">Décrivez le calcul et conservez la pièce justificative. Le montant doit être déterminé avant saisie.</p>`;
+    $('ye-specific-fields').innerHTML=html;
+    const calc=$('ye-calc'); if(calc) calc.onclick=()=>{
+      const yearNow=String($('ye-year').value||'');
+      let amount=0, detail='';
+      if(type==='depreciation'){
+        const gross=round($('ye-gross').value),life=Number($('ye-life').value),start=$('ye-start-date').value,prior=round($('ye-prior-depr').value),from=`${yearNow}-01-01`,to=`${yearNow}-12-31`;
+        if(!gross||!life||life<=0||!start||!$('ye-acq-date').value||$('ye-acq-date').value>start||prior<0){toast('Vérifiez valeur, dates, durée et amortissements antérieurs.',true);return;}
+        const begin=new Date(Math.max(Date.parse(start+'T00:00:00Z'),Date.parse(from+'T00:00:00Z'))),finish=new Date(to+'T00:00:00Z');
+        const days=Math.max(0,Math.floor((finish-begin)/86400000)+1),yearDays=(new Date(Number(yearNow)+1,0,1)-new Date(Number(yearNow),0,1))/86400000;
+        const annuity=round(gross/life),remaining=Math.max(0,round(gross-prior)); amount=round(Math.min(annuity*days/yearDays,remaining));detail=`Annuité théorique ${annuity.toFixed(2)} DH × ${days}/${yearDays} jours; cumul antérieur ${prior.toFixed(2)} DH.`;
+        $('ye-description').value=`Dotation amortissement — ${$('ye-asset-name').value||'immobilisation'} (${life} ans)`;
+      } else if(type==='stock'){
+        const a=round($('ye-stock-open').value),b=round($('ye-stock-close').value);if(a<0||b<0||(!a&&!b)){toast('Saisissez les valeurs de stock initial et final.',true);return;}amount=round(Math.abs(b-a));detail=`Écart de valorisation : ${b.toFixed(2)} − ${a.toFixed(2)} DH.`;$('ye-description').value='Variation des stocks — inventaire de clôture';
+      } else {
+        const total=round($('ye-period-amount').value),start=$('ye-period-start').value,end=$('ye-period-end').value;
+        if(!total||!start||!end||start>end){toast('Vérifiez le montant et les dates de la période.',true);return;}
+        const nextStart=new Date(`${Number(yearNow)+1}-01-01T00:00:00Z`),periodStart=new Date(start+'T00:00:00Z'),periodEnd=new Date(end+'T00:00:00Z');
+        const overlapStart=Math.max(periodStart.getTime(),nextStart.getTime()),overlapEnd=periodEnd.getTime();
+        const overlapDays=Math.max(0,Math.floor((overlapEnd-overlapStart)/86400000)+1),totalDays=Math.floor((periodEnd-periodStart)/86400000)+1;
+        amount=round(total*overlapDays/totalDays);detail=`Part postérieure au ${yearNow}-12-31 : ${overlapDays}/${totalDays} jours.`;
+        $('ye-description').value=`Régularisation ${type.toUpperCase()} — période ${start} au ${end}`;
+      }
+      if(!(amount>0)){toast('Le montant calculé est nul. Vérifiez les dates et les valeurs.',true);return;}
+      $('ye-amount').value=amount.toFixed(2);$('ye-calc-result').textContent=`${fmtMAD(amount)} DH — ${detail}`;
+    };
+    const copyAmount=(source)=>{const el=$(source);if(el)el.addEventListener('input',()=>{if(['ye-provision-amount','ye-support-amount'].includes(source))$('ye-amount').value=round(el.value).toFixed(2);});};
+    copyAmount('ye-provision-amount');copyAmount('ye-support-amount');
+  };
+  $('ye-type').addEventListener('change',yeSpecific); yeSpecific();
   const drawYearEnd=()=>{
     const year=String($('ye-year').value||''),companyId=$('ye-company').value;
     const list=existing.filter(e=>e.yearEnd&&String(e.date||'').startsWith(year)&&(!companyId||e.companyId===companyId)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
