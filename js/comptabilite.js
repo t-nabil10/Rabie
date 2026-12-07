@@ -5,6 +5,7 @@ import { esc, toast } from './ui.js';
 import { solde, payStatus, STATUS_LABELS, fmtMAD, fmtDate, todayISO } from './invoice-logic.js';
 import { toCSV, download } from './csv.js';
 import { renderLedger } from './ledger.js';
+import { renderPurchases, renderClientSettlements } from './purchases.js';
 
 const round = n => Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100;
 const monthOf = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? d.slice(0, 7) : '';
@@ -81,4 +82,6 @@ export async function renderComptabilite(root) {
   $('ctx').onclick = () => { const data = Object.entries(vat).map(([rate, v]) => ({ rate, base: v.base.toFixed(2), tva: v.amount.toFixed(2) })); if (!data.length) return toast('Aucune donnée TVA à exporter.', true); download(`tva-collectee_${$('cf').value}_${$('ct').value}.csv`, toCSV(data, [{ key: 'rate', label: 'Taux / régime' }, { key: 'base', label: 'Base HT' }, { key: 'tva', label: 'TVA collectée' }])); };
   calculate();
   await renderLedger(root, all, companies);
+  await renderClientSettlements(root, all);
+  await renderPurchases(root);
 }

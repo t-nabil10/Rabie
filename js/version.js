@@ -1,1 +1,1 @@
-export const APP_VERSION = '17.11.1-reglements-comptables';
+export const APP_VERSION = '17.12.0-reglements-achats-fournisseurs';

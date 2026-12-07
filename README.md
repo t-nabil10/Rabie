@@ -1,3 +1,12 @@
+## Version 17.12.0 — Règlements clients et achats / fournisseurs
+
+- Ajout d'une vue **Règlements clients** dans Comptabilité : factures réelles non soldées, accès direct à la gestion des paiements partiels ou complets.
+- Ajout de **Achats & fournisseurs** : fiches fournisseurs, factures d'achat, catégorie comptable, HT/TVA/TTC, règlement initial ou paiements ultérieurs, reste dû et export CSV.
+- Génération des écritures provisoires AC (achats) et CA/BQ (règlements fournisseurs), équilibrées et soumises à validation manuelle.
+- Les écritures déjà validées ne sont pas modifiées ni supprimées automatiquement ; la modification/suppression des achats concernés est bloquée.
+- Données stockées dans le magasin `settings` déjà synchronisé et sauvegardé : **aucune migration SQL requise**. Aide intégrée mise à jour.
+- Contrôle statique : `node --check` sur tous les modules JavaScript. Les tests navigateur et de synchronisation réelle restent à effectuer après déploiement.
+
 
 ## Version 17.8.4 — Mentions légales et conservation des factures
 
