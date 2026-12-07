@@ -117,7 +117,7 @@ const NAVY = [0.043, 0.145, 0.271], GOLD = [0.78, 0.635, 0.29], SOFT = [0.91, 0.
 const TEAL = [0.02, 0.39, 0.43], TEAL_SOFT = [0.925, 0.962, 0.962], TEAL_LINE = [0.8, 0.88, 0.88], AMBER = [0.96, 0.72, 0.30];
 const INK = [0.12, 0.13, 0.15], GREYT = [0.42, 0.44, 0.48], GREYL = [0.8, 0.81, 0.83];
 
-const docTitle = v => v.kind === 'bl' ? 'BON DE LIVRAISON' : v.kind === 'avoir' ? 'AVOIR' : v.kind === 'devis' ? 'DEVIS' : v.kind === 'acompte' ? 'FACTURE D’ACOMPTE' : 'FACTURE';
+const docTitle = v => (v.kind === 'bl' ? 'BON DE LIVRAISON' : v.kind === 'avoir' ? 'AVOIR' : v.kind === 'devis' ? 'DEVIS' : v.kind === 'acompte' ? 'FACTURE D’ACOMPTE' : 'FACTURE') + (v.documentMode === 'test' ? ' — TEST' : '');
 const fullName = e => `${e.nom} ${e.prenom || ''}`.trim();
 const roleLabel = v => v.kind === 'bl' ? '' : (v.entrepreneur?.typeEntreprise === 'auto-entrepreneur' ? 'Auto-entrepreneur' : 'Entreprise');
 const sellerLines = e => [e.adresse, e.cin && `CNIE : ${e.cin}`, e.telephone && `Tél : ${e.telephone}`, e.email, e.identifiantFiscal && `IF : ${e.identifiantFiscal}`, e.registreCommerce && `RC : ${e.registreCommerce}`, e.taxeProfessionnelle && `TP : ${e.taxeProfessionnelle}`].filter(Boolean);

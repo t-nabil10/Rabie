@@ -38,15 +38,24 @@ export async function createInvoices(drafts, { model } = {}) {
 // Suppression (journalisée) d'un ou plusieurs documents. Les compteurs ne sont pas touchés : un numéro n'est jamais réattribué.
 export async function deleteInvoices(invs) {
   if (!invs.length) return false;
-  // Les factures et avoirs émis sont des pièces justificatives : on conserve leur trace.
-  toast("Suppression désactivée pour les factures et avoirs émis. Pour corriger une facture, créez un avoir puis une nouvelle facture.", true);
-  return false;
+  if (invs.some(i => i.documentMode !== 'test' || i.sourceDevisId || i.devisId || i.stockOut)) {
+    toast('Seuls les documents TEST autonomes, sans lien avec un devis ni mouvement de stock, peuvent être supprimés ici.', true);
+    return false;
+  }
+  const ids = invs.map(i => i.id);
+  const all = await db.getAll('invoices');
+  if (invs.some(i => all.some(a => a.kind === 'avoir' && a.avoirDe === i.id))) {
+    toast('Suppression impossible : un avoir est lié à ce document.', true);
+    return false;
+  }
+  await db.delMany('invoices', ids);
+  return true;
 }
 export const deleteInvoice = inv => deleteInvoices([inv]);
 
 // Statut « envoyée » : { at, via } posé sur la facture (ou le BL). Synchronisé comme le reste des données.
 const storeOf = inv => inv.kind === 'bl' ? 'bl' : 'invoices';
-export async function markSent(invs, via = 'manuel') { const at = new Date().toISOString(); for (const i of invs) await db.put(storeOf(i), { ...i, envoyee: { at, via }, auditTrail: [...(i.auditTrail || []), { at, action: 'Envoi', detail: `Document marqué envoyé (${via})` }] }); }
+export async function markSent(invs, via = 'manuel') { if (invs.some(i=>i.documentMode==='test')) { toast('Un document de test ne peut pas être marqué comme envoyé.', true); return false; } const at = new Date().toISOString(); for (const i of invs) await db.put(storeOf(i), { ...i, envoyee: { at, via }, auditTrail: [...(i.auditTrail || []), { at, action: 'Envoi', detail: `Document marqué envoyé (${via})` }] }); }
 export async function unmarkSent(invs) { for (const i of invs) { const { envoyee, ...rest } = i; const at = new Date().toISOString(); await db.put(storeOf(i), { ...rest, auditTrail: [...(i.auditTrail || []), { at, action: 'Statut d’envoi modifié', detail: 'Document marqué non envoyé' }] }); } }
 
 export const pdfBlob = invs => new Blob([renderInvoices(invs)], { type: 'application/pdf' });
@@ -82,6 +91,7 @@ export function showPdf(invs, name, { onSent } = {}) {
 
 // Partage direct (téléphone) : feuille de partage du système (WhatsApp, e-mail…) avec le PDF en pièce jointe, sans passer par l'aperçu.
 export async function shareDirect(inv, { onSent } = {}) {
+  if (inv.documentMode === 'test') { toast('Document de test : partage externe désactivé. Téléchargez-le uniquement pour vos essais.', true); return; }
   const name = `${inv.number}.pdf`, file = new File([pdfBlob([inv])], name, { type: 'application/pdf' });
   try {
     if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: inv.number, text: shareMessage(inv) }); await markSent([inv], 'partage'); toast('Partagé : document marqué « envoyé ».'); onSent?.(); }
@@ -90,14 +100,14 @@ export async function shareDirect(inv, { onSent } = {}) {
 }
 
 // Facture commerciale : série « FC-AAAA-MM-001 » (compteur par entreprise et par mois de la date de facture, jamais réutilisé).
-export async function createCommercial({ e, c, date, lines, exonere, conditions, logoId, model, stockOut, echeance, sourceDevisId }) {
+export async function createCommercial({ e, c, date, lines, exonere, conditions, logoId, model, stockOut, echeance, sourceDevisId, documentMode }) {
   const t = computeTotals(lines, { exonere }), [y, m] = date.split('-').map(Number), ck = `${e.id}|FC-${y}-${pad(m)}`;
   const used = new Set((await db.getAll('invoices')).filter(i => i.entrepreneurId === e.id).map(i => i.number));
   const number = await reserveDocumentNumber({ entrepreneurId: e.id, date, series: 'FC', usedNumbers: [...used] });
   const issuedAt = new Date().toISOString();
   return db.put('invoices', { kind: 'commerciale', number, date, year: y, month: m, entrepreneurId: e.id, clientId: c.id, ...parties(e, c), issuedAt, auditTrail: [{ at: issuedAt, action: 'Création et émission', detail: `Facture ${number} créée` }],
     lines: t.lines, exonere: !!exonere, totalHT: t.totalHT, tva: t.tva, totalTVA: t.totalTVA, totalTTC: t.totalTTC, montant: t.totalTTC,
-    conditions: conditions || '', logoId: logoId || 'ae', model: model || await getModel(), stockOut: !!stockOut, echeance: echeance || '', sourceDevisId: sourceDevisId || '', legal: exonere ? await getLegal() : '', city: await getCity() });
+    conditions: conditions || '', logoId: logoId || 'ae', model: model || await getModel(), documentMode: documentMode || 'real', stockOut: !!stockOut && documentMode !== 'test', echeance: echeance || '', sourceDevisId: sourceDevisId || '', legal: exonere ? await getLegal() : '', city: await getCity() });
 }
 
 // Modification d'une facture commerciale : le numéro reste inchangé, l'ancienne valeur est conservée dans « modifie ».

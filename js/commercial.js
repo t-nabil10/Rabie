@@ -26,7 +26,7 @@ export async function renderCommercial(root) {
     <div><label for="c">Client</label><select id="c">${cs.map(c => `<option value="${c.id}">${esc(c.nom)}</option>`).join('')}</select></div>
     <div><label for="d">Date de facture</label><input id="d" type="date" value="${today()}" required></div>
     <div><label for="x">TVA</label><select id="x"><option value="tva">Soumis à TVA (taux par article)</option><option value="exo">Exonéré de TVA (auto-entrepreneur)</option></select></div>
-    <div><label for="ec">Échéance (facultatif)</label><input id="ec" type="date"></div>
+    <div><label for="ec">Échéance (facultatif)</label><input id="ec" type="date"></div>${!editInv ? '<div><label for="documentMode">Type de document</label><select id="documentMode"><option value="real">Réel — document officiel</option><option value="test">Test — supprimable</option></select></div>' : ''}
     <div><label for="lg">Logo</label><select id="lg">${logos.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('')}<option value="ae">Logo auto-entrepreneur</option><option value="none">Aucun logo</option></select></div>
     ${modelSelectHTML(await getModel(), 'md')}
     ${arts.length ? '<div class="full"><label class="chk"><input type="checkbox" id="sk" checked> Sortir automatiquement du stock les articles du catalogue (décochez pour cette facture si besoin)</label></div>' : ''}
@@ -86,12 +86,12 @@ export async function renderCommercial(root) {
       const av = id => (sm[id]?.qty ?? 0) + (oldQ[id] || 0), short = Object.entries(need).filter(([id, n]) => n > av(id)).map(([id, n]) => `${arts.find(a => a.id === id)?.designation} (disponible ${av(id)}, demandé ${n})`);
       if (short.length && !(await confirmDlg('Stock insuffisant : ' + short.join(' ; ') + '. Créer la facture quand même ? Le stock deviendra négatif.', 'Créer quand même'))) return;
     }
-    const payload = { e: es.find(x => x.id === $('e').value), c: cs.find(x => x.id === $('c').value), date: $('d').value, lines, exonere: exo, conditions: $('p').value.trim(), logoId: $('lg').value, model: $('md').value, stockOut: sk && lines.some(l => l.articleId), echeance: $('ec').value };
+    const payload = { e: es.find(x => x.id === $('e').value), c: cs.find(x => x.id === $('c').value), date: $('d').value, lines, exonere: exo, conditions: $('p').value.trim(), logoId: $('lg').value, model: $('md').value, stockOut: sk && lines.some(l => l.articleId), documentMode: $('documentMode')?.value || editInv?.documentMode || 'real', echeance: $('ec').value };
     if (editInv) {
       const inv = await updateCommercial(editInv, payload); await adjustStockForEdit(editInv, inv);
       toast(`Facture ${inv.number} modifiée.`); showPdf([inv], `${inv.number}.pdf`); location.hash = '#historique'; return;
     }
-    const inv = await createCommercial(payload); if (inv.stockOut) await applyInvoiceStock(inv);
+    const inv = await createCommercial(payload); if (inv.stockOut && inv.documentMode !== 'test') await applyInvoiceStock(inv);
     if (bl) await db.put('bl', { ...bl, factureId: inv.id, factureNumero: inv.number });
     toast(`Facture ${inv.number} créée.`); showPdf([inv], `${inv.number}.pdf`); renderCommercial(root);
   };
