@@ -190,10 +190,9 @@ function pagePro(d, v) {
 }
 function proSign(d, sy, name, v) {
   d.text(40, sy + 4, `Fait à ${v.city || 'Casablanca'}, le ${fmtDate(v.date)}`, { size: 9.5, color: TXT });
-  d.rrect(350, sy + 12, 205, 78, 6, SOFT);
-  d.text(452, sy + 28, 'SIGNATURE ET CACHET', { size: 8, bold: true, align: 'c', color: MUTED });
-  d.line(370, sy + 69, 535, sy + 69, [0.6, 0.65, 0.72], 1);
-  d.text(452, sy + 84, name, { size: 9, bold: true, align: 'c', color: NAVY });
+  d.box(315, sy + 12, 240, 90, [0.75, 0.75, 0.75], 0.9);   // un seul cadre, sans couleur
+  d.text(435, sy + 28, 'CACHET ET SIGNATURE', { size: 8, bold: true, align: 'c', color: GREYT });
+  d.text(435, sy + 94, name, { size: 9, bold: true, align: 'c', color: INK });
 }
 function proSlim(d, v, n) {
   d.rect(0, 0, 595, 52, NAVY); d.rect(0, 52, 595, 4, GOLD);
@@ -255,9 +254,9 @@ function simpleTotal(d, ty, label, amount) {
 // Bas de page : lieu et date, puis deux cadres côte à côte « CACHET » et « SIGNATURE »
 function simpleSign(d, sy, name, v) {
   d.text(40, sy + 4, `Fait à ${v.city || 'Casablanca'}, le ${fmtDate(v.date)}`, { size: 9.5, color: INK });
-  d.text(300, sy + 4, 'CACHET', { size: 8, bold: true, color: GREYT }); d.text(435, sy + 4, 'SIGNATURE', { size: 8, bold: true, color: GREYT });
-  d.box(300, sy + 12, 120, 72, GREYL, 0.9); d.box(435, sy + 12, 120, 72, GREYL, 0.9);
-  d.text(495, sy + 97, name, { size: 8.5, bold: true, align: 'c', color: INK });
+  d.box(315, sy + 12, 240, 90, [0.75, 0.75, 0.75], 0.9);   // un seul cadre
+  d.text(435, sy + 28, 'CACHET ET SIGNATURE', { size: 8, bold: true, align: 'c', color: GREYT });
+  d.text(435, sy + 94, name, { size: 8.5, bold: true, align: 'c', color: INK });
 }
 function pageSimple(d, v) {
   const { e, name } = simpleTop(d, v), showP = v.showPeriod === 'oui';
@@ -329,10 +328,9 @@ function modernTotal(d, ty, label, amount) {
 }
 function modernSign(d, sy, name, v) {
   d.text(40, sy + 4, `Fait à ${v.city || 'Casablanca'}, le ${fmtDate(v.date)}`, { size: 9.5, color: TXT });
-  d.rrect(300, sy + 12, 120, 72, 8, TEAL_SOFT); d.rrect(435, sy + 12, 120, 72, 8, TEAL_SOFT);
-  d.text(360, sy + 27, 'CACHET', { size: 8, bold: true, align: 'c', color: TEAL }); d.text(495, sy + 27, 'SIGNATURE', { size: 8, bold: true, align: 'c', color: TEAL });
-  d.line(450, sy + 70, 540, sy + 70, TEAL_LINE, 1);
-  d.text(495, sy + 97, name, { size: 8.5, bold: true, align: 'c', color: INK });
+  d.box(315, sy + 12, 240, 90, [0.75, 0.75, 0.75], 0.9);   // un seul cadre, sans couleur
+  d.text(435, sy + 28, 'CACHET ET SIGNATURE', { size: 8, bold: true, align: 'c', color: GREYT });
+  d.text(435, sy + 94, name, { size: 8.5, bold: true, align: 'c', color: INK });
 }
 function pageModern(d, v) {
   const { e, name } = modernTop(d, v), showP = v.showPeriod === 'oui';
@@ -385,14 +383,20 @@ function pageCommerciale(d, v) {
     d.text(X.t, y + 15, fmtPlain(l.totalHT), { size: 9.5, bold: true, align: 'r', color: T.accent });
     y += h; d.line(40, y, 555, y, T.rule, 0.6);
   });
-  const H = 22 + (exo ? 1 : Math.max(1, v.tva.length)) * 14 + 8 + 62;
+  const H = 22 + (exo ? 1 : Math.max(1, v.tva.length)) * 14 + 8 + 62 + (v.acompteDocs?.length ? 60 : 0);
   if (y + H + 150 > 786) { more(); y = 76; }
   let ty = y + 24;
   d.text(335, ty, exo ? 'Total (HT = TTC)' : 'Total HT', { size: 9.5, color: TXT }); d.text(555, ty, `${fmtPlain(v.totalHT)} MAD`, { size: 9.5, bold: true, align: 'r', color: TXT });
   if (exo) { ty += 14; d.text(335, ty, v.entrepreneur?.typeEntreprise === 'auto-entrepreneur' ? 'TVA non applicable — régime auto-entrepreneur' : 'TVA : exonération (selon régime applicable)', { size: 8.5, italic: true, color: T.label }); }
   else v.tva.forEach(t => { ty += 14; d.text(335, ty, `TVA ${t.rate}% (base ${fmtPlain(t.base)})`, { size: 9.5, color: TXT }); d.text(555, ty, `${fmtPlain(t.amount)} MAD`, { size: 9.5, align: 'r', color: TXT }); });
   ty += 10; T.total(d, ty, v.kind === 'avoir' ? "TOTAL DE L'AVOIR" : v.kind === 'devis' ? 'TOTAL DU DEVIS' : v.kind === 'acompte' ? 'TOTAL DE L’ACOMPTE' : (exo ? 'TOTAL À PAYER' : 'TOTAL TTC'), `${fmtPlain(v.totalTTC)} MAD`);
-  if (v.acompteDocs?.length) { ty += 28; const dep = v.acompteDocs.reduce((s,a)=>s+Number(a.montant||0),0); d.text(335, ty, 'Acomptes déjà facturés', { size: 9.5, bold: true, color: T.accent }); d.text(555, ty, `- ${fmtPlain(dep)} MAD`, { size: 9.5, bold: true, align: 'r', color: T.accent }); ty += 18; d.text(335, ty, 'NET À ENCAISSER', { size: 10, bold: true, color: T.accent }); d.text(555, ty, `${fmtPlain(Math.max(0,Number(v.totalTTC)-dep))} MAD`, { size: 11, bold: true, align: 'r', color: T.accent }); }
+  if (v.acompteDocs?.length) {
+    const dep = v.acompteDocs.reduce((s, a) => s + Number(a.montant || 0), 0), net = Math.max(0, Number(v.totalTTC) - dep);
+    ty += 62 + 20;   // sous le cadre du total (hauteur 62), jamais dessus
+    d.text(335, ty, 'Acomptes déjà facturés', { size: 9.5, color: TXT }); d.text(555, ty, `- ${fmtPlain(dep)} MAD`, { size: 9.5, bold: true, align: 'r', color: TXT });
+    ty += 10; d.line(335, ty, 555, ty, T.accent, 1);
+    ty += 18; d.text(335, ty, 'NET À PAYER', { size: 10.5, bold: true, color: T.accent }); d.text(555, ty, `${fmtPlain(net)} MAD`, { size: 12, bold: true, align: 'r', color: T.accent });
+  }
   let ly = y + 24; d.text(40, ly, v.kind === 'avoir' ? 'Arrêté le présent avoir à la somme de' : v.kind === 'devis' ? 'Arrêté le présent devis à la somme de' : v.kind === 'acompte' ? 'Arrêtée la présente facture d’acompte à la somme de' : 'Arrêtée la présente facture à la somme de', { size: 8.5, color: T.label });
   const wl = d.wrap(montantEnLettres(v.totalTTC), 270, 10, true); wl.forEach((t, k) => d.text(40, ly + 16 + k * 14, t, { size: 10, bold: true, italic: true, color: T.accent })); ly += 16 + wl.length * 14;
   if (v.conditions) { ly += 14; d.text(40, ly, v.kind === 'avoir' ? 'Motif' : v.kind === 'devis' ? 'Conditions du devis' : 'Conditions de paiement', { size: 8.5, bold: true, color: T.label }); const cl = d.wrap(v.conditions, 270, 9.5); cl.forEach((t, k) => d.text(40, ly + 14 + k * 13, t, { size: 9.5, color: TXT })); ly += 14 + cl.length * 13; }
