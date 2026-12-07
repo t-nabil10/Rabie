@@ -1,1 +1,1 @@
-export const APP_VERSION = '17.8.5-devis-acomptes';
+export const APP_VERSION = '17.8.6-devis-mobile-actions';

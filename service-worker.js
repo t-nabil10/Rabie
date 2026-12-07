@@ -1,5 +1,5 @@
 // Service worker : mode hors ligne. Pour publier une mise à jour, changez VERSION (les données IndexedDB ne sont pas touchées).
-const VERSION = 'v17.8.5-devis-acomptes';
+const VERSION = 'v17.8.6-devis-mobile-actions';
 const CACHE = 'facturation-' + VERSION;
 const ASSETS = [
  "./",

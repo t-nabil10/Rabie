@@ -112,3 +112,10 @@ body.locked{overflow:hidden}
 .faq summary{padding:12px 0;font-weight:600;cursor:pointer}
 .faq-b{padding:0 0 12px;line-height:1.55}.faq-b ul,.faq-b ol{padding-left:20px;margin:6px 0}.faq-b p{margin:6px 0}
 .faq details[hidden]{display:none}
+
+/* Historique des factures : actions accessibles sur petit écran */
+@media(max-width:800px){
+  #list .nw td.act{position:sticky;right:0;z-index:2;background:#fff;box-shadow:-6px 0 8px -6px #16283a26;white-space:normal;width:188px;min-width:188px;max-width:188px;padding:6px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;align-content:center}
+  #list .nw td.act .btn{display:block;width:100%;min-width:0;margin:0;padding:7px 4px;font-size:12px;white-space:normal;line-height:1.2}
+  #list .nw th:last-child{position:sticky;right:0;z-index:3;min-width:188px;background:var(--bg);box-shadow:-6px 0 8px -6px #16283a26}
+}
