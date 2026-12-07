@@ -1,0 +1,14 @@
+# Netlify / Cloudflare Pages : en-têtes de sécurité (copiez ce fichier tel quel à la racine du site).
+# GitHub Pages ne permet pas d'en-têtes personnalisés : la balise <meta> de index.html applique la même politique de contenu (CSP).
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.github.com; frame-src blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+
+/service-worker.js
+  Cache-Control: no-cache
+
+/index.html
+  Cache-Control: no-cache

@@ -15,7 +15,7 @@ const fmt = d => d ? new Date(d).toLocaleDateString('fr-FR') : '—';
 const money = n => Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' DH';
 export async function accessState(){
   const a = await getAccess();
-  return { logged: a.logged, active: a.logged, paid: a.paid, admin: a.admin, entitled: !!a.entitled, writeAllowed: !!a.writeAllowed && !a.stale, readOnly: !!a.readOnly || !!a.stale, trialActive: !!a.trialActive, subscription: a.subscription, trial: a.trial, trialExpired: a.trialExpired, config: a.config, stale: !!a.stale, error: a.error };
+  return { logged: a.logged, active: a.logged, paid: a.paid, admin: a.admin, entitled: !!a.entitled, writeAllowed: !!a.writeAllowed, readOnly: !!a.readOnly, offlineGrace: !!a.offlineGrace, trialActive: !!a.trialActive, subscription: a.subscription, trial: a.trial, trialExpired: a.trialExpired, config: a.config, stale: !!a.stale, error: a.error };
 }
 export async function renderSubscriptions(root){
   invalidateAccess();

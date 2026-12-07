@@ -245,15 +245,6 @@ function newPasswordDialog(tk) {
   };
 }
 
-// ---------- Suppression des données du cloud (droit à l'effacement) ----------
-export async function deleteCloudData() {
-  const uid = readCfg().userId; if (!uid) throw new Error('Compte introuvable : reconnectez-vous.');
-  const r = await fetch(`${SB_URL}/rest/v1/${TABLE}?user_id=eq.${encodeURIComponent(uid)}`, { method: 'DELETE', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + await token() } });
-  if (!r.ok) throw await err(r, 'suppression impossible');
-  await db.setMeta('sbVer', null); await db.setMeta('sbSeen', false);
-  setAuto(false); // sinon la prochaine synchronisation renverrait tout aussitôt
-}
-
 export function logout() { cfg.userId = ''; patchCfg({ access: '', refresh: '', exp: 0, userId: '' }); try { localStorage.removeItem('facturationAccess'); } catch {} rtStop(); setSt('off'); location.hash = '#abonnements'; location.reload(); }
 export function setAuto(on) { cfg.sync = !!on; save(); if (on) { rtConnect(); syncNow(true); } else { rtStop(); setSt('off'); } dispatchEvent(new CustomEvent('sb-status')); }
 
@@ -349,7 +340,7 @@ export function renderSyncCard(root) {
         <p style="color:var(--muted);margin:0 0 10px">Compte : ${esc(sbEmail())} · ${esc(rtLabel())}</p>
         <label class="chk"><input type="checkbox" id="sbauto" ${cfg.sync ? 'checked' : ''}> Synchronisation automatique</label>
         <div class="bar" style="margin-top:10px"><button class="btn p" id="sbnow">Synchroniser maintenant</button><button class="btn d" id="sbout">Se déconnecter</button></div>
-        <details style="margin-top:12px"><summary>Supprimer mes données du cloud</summary><p style="color:var(--muted);font-size:13px">Efface la copie synchronisée de vos données sur le serveur et désactive la synchronisation. Vos données restent sur cet appareil. Pour supprimer aussi votre compte, contactez le support (page Aide).</p><button class="btn d" id="sbdel">Supprimer mes données du cloud</button></details>`
+        <p style="color:var(--muted);font-size:13px;margin:12px 0 0">Pour effacer vos données du serveur, supprimez votre compte : menu <b>Abonnement</b> > « Zone dangereuse ».</p>`
       : `<form id="sbf" class="fg">
           <div class="full"><label for="sbname">Nom complet (création de compte)</label><input id="sbname" autocomplete="name" placeholder="Nom et prénom"></div>
           <div class="full"><label for="sbe">E-mail</label><input id="sbe" type="email" autocomplete="username" required value="${esc(cfg.email || '')}"></div>
@@ -362,7 +353,6 @@ export function renderSyncCard(root) {
     if ($('sbf')) $('sbf').onsubmit = async e => { e.preventDefault(); $('sberr').textContent = ''; try { await login($('sbe').value.trim(), $('sbp').value); } catch (x) { $('sberr').textContent = x.message || 'Connexion impossible : vérifiez votre accès Internet.'; } };
     if ($('sbsignup')) $('sbsignup').onclick = async () => { $('sberr').textContent = ''; try { const r = await signup($('sbe').value.trim(), $('sbp').value, $('sbname').value.trim()); if (r === 'confirm') $('sberr').textContent = 'Compte créé. Consultez votre e-mail pour confirmer l’inscription, puis connectez-vous.'; } catch (x) { $('sberr').textContent = x.message || 'Création du compte impossible.'; } };
     if ($('sbforgot')) $('sbforgot').onclick = async () => { $('sberr').textContent = ''; try { await requestPasswordReset($('sbe').value); toast('Si un compte existe pour cet e-mail, un lien de réinitialisation vient d’être envoyé (vérifiez aussi les courriers indésirables).'); } catch (x) { $('sberr').textContent = x.message || 'Envoi impossible.'; } };
-    if ($('sbdel')) $('sbdel').onclick = async () => { if (!await confirmDlg('Supprimer définitivement vos données synchronisées sur le serveur ? Elles resteront sur cet appareil mais ne seront plus synchronisées.', 'Supprimer')) return; try { await deleteCloudData(); toast('Données du cloud supprimées.'); } catch (x) { toast(x.message || 'Suppression impossible.', true); } };
     if ($('sbnow')) $('sbnow').onclick = () => syncNow(false);
     if ($('sbout')) $('sbout').onclick = () => { logout(); toast('Déconnecté de Supabase.'); };
     if ($('sbauto')) $('sbauto').onchange = () => setAuto($('sbauto').checked);

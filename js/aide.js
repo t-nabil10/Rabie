@@ -51,7 +51,7 @@ function sections(cfg) {
       <p>Changement de téléphone : installez l'application, connectez-vous avec le même compte, vos données reviennent automatiquement.</p>`],
     ['Compte et mot de passe', `<p><b>Créer un compte</b> : Sauvegarde > Synchronisation > « Créer mon compte ». Si un e-mail de confirmation est demandé, cliquez sur le lien puis connectez-vous.</p>
       <p><b>Mot de passe oublié</b> : sur l'écran de connexion, saisissez votre e-mail puis « Mot de passe oublié ? ». Ouvrez le lien reçu (pensez aux courriers indésirables) et choisissez un nouveau mot de passe.</p>
-      <p><b>Supprimer mes données du cloud</b> : Sauvegarde > Synchronisation > « Supprimer mes données du cloud ». Pour supprimer aussi le compte, contactez le support.</p>`],
+      <p><b>Supprimer mon compte et mes données</b> : menu Abonnement > « Zone dangereuse — Supprimer mon compte ». Le compte, l'abonnement et la copie cloud sont effacés ; vos données restent sur cet appareil.</p>`],
     ['Abonnement et paiement', `<p><b>Essai</b> de ${trialTxt} à la création du compte, avec des quotas limités : ${L(Number(lim.invoices ?? 0), 'facture', 'factures')}, ${L(Number(lim.delivery ?? 0), 'bon de livraison', 'bons de livraison')}, ${L(Number(lim.credit_notes ?? 0), 'avoir', 'avoirs')}, ${L(Number(lim.stock ?? 0), 'article en stock', 'articles en stock')}, ${L(Number(lim.clients ?? 0), 'client', 'clients')} et ${L(Number(lim.companies ?? 0), 'entreprise', 'entreprises')}.</p>
       <p><b>Après l’essai</b> : accès en lecture seule. Vous pouvez consulter et exporter vos données, mais la création, la modification, la suppression et la restauration sont bloquées jusqu’à l’activation d’un abonnement.</p>
       <p><b>S'abonner</b> : menu <i>Abonnement</i> : formule mensuelle (${Number(cfg.monthly_price)} DH) ou annuelle (${Number(cfg.annual_price)} DH), virement sur le compte indiqué, puis envoi de la photo du reçu. L'accès est activé après vérification (en général sous 24 h ouvrées). Vos données restent toujours accessibles.</p>`],
@@ -63,10 +63,10 @@ function sections(cfg) {
     ['Dépannage', `<ul><li><b>« Limite du forfait gratuit atteinte »</b> : vous avez atteint le quota. Supprimez des éléments inutiles ou passez à un abonnement.</li>
       <li><b>La synchronisation affiche une erreur</b> : vérifiez Internet et que vous êtes bien connecté (Sauvegarde > Synchronisation), puis « Synchroniser maintenant ». Si le message parle d'une limite, voir ci-dessus.</li>
       <li><b>Pas d'e-mail de réinitialisation</b> : regardez les courriers indésirables, attendez quelques minutes, vérifiez l'adresse saisie.</li>
-      <li><b>Hors ligne</b> : tout fonctionne ; la synchronisation reprend toute seule au retour d'Internet.</li>
+      <li><b>Hors ligne</b> : vous pouvez continuer à travailler jusqu'à 72 h après votre dernière connexion ; la synchronisation reprend toute seule au retour d'Internet. Au-delà, reconnectez-vous une fois à Internet.</li>
       <li><b>Le PDF ne s'ouvre pas sur iPhone</b> : utilisez le bouton Partager et choisissez « Enregistrer dans Fichiers ».</li>
       <li><b>Un écran semble figé ou à moitié chargé</b> : fermez puis rouvrez l'application, ou Paramètres > « Rechercher une mise à jour ».</li></ul>`],
-    ['Confidentialité de vos données', `<p>Vos factures, clients et stocks sont stockés sur votre appareil. Si vous activez la synchronisation, une copie est conservée sur le serveur, accessible uniquement avec votre compte. Vous pouvez la supprimer à tout moment (Sauvegarde > Synchronisation).</p>`],
+    ['Confidentialité de vos données', `<p>Vos factures, clients et stocks sont stockés sur votre appareil. Si vous activez la synchronisation, une copie est conservée sur le serveur, accessible uniquement avec votre compte. Vous pouvez tout supprimer à tout moment en supprimant votre compte (menu Abonnement).</p>`],
   ];
 }
 

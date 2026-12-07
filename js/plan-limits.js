@@ -6,6 +6,7 @@ import { SB_URL, SB_KEY, readCfg, accessToken } from './sb-auth.js';
 export const DEFAULT_CONFIG = { monthly_price: 99, annual_price: 999, trial_hours: 24, monthly_days: 30, annual_days: 365, max_pending_requests: 3, limits: { invoices: 5, delivery: 5, credit_notes: 5, stock: 2, clients: 2, companies: 2 } };
 const CACHE_KEY = 'facturationAccess';   // dernier état connu, utilisé pour afficher l'état hors ligne
 const OFFLINE_GRACE = 14 * 864e5;        // cache d'affichage ; toute écriture est bloquée si la vérification échoue
+const OFFLINE_WRITE_GRACE = 72 * 3600e3; // hors ligne : modifications autorisées 72 h après la dernière vérification serveur réussie (0 = lecture seule dès la perte de connexion)
 const TTL = 60000;                       // pas plus d'une vérification serveur par minute
 
 const noUser = () => ({ logged: false, admin: false, paid: false, subscription: null, trial: null, trialExpired: false, config: DEFAULT_CONFIG });
@@ -48,7 +49,10 @@ export async function getAccess({ force = false } = {}) {
     } catch (e) {
       // Hors ligne, serveur indisponible, session expirée… : on ne bloque JAMAIS l'accès aux données de l'utilisateur.
       const cache = readCache(readCfg().userId);
-      memo = { ...derive(cache ? cache.raw : {}), logged: !!readCfg().refresh, stale: true, writeAllowed: false, readOnly: true, error: e.message || 'Serveur injoignable' };
+      // Hors ligne : on garde les droits du dernier état VÉRIFIÉ (dates d'essai / d'abonnement recalculées localement, donc un essai expiré le reste),
+      // mais seulement pendant OFFLINE_WRITE_GRACE ; au-delà, ou sans état vérifié, lecture seule.
+      const base = derive(cache ? cache.raw : {}), grace = !!cache && base.entitled && Date.now() - cache.at < OFFLINE_WRITE_GRACE;
+      memo = { ...base, logged: !!readCfg().refresh, stale: true, offlineGrace: grace, writeAllowed: grace, readOnly: !grace, error: e.message || 'Serveur injoignable' };
       memoAt = Date.now() - (TTL - 15000); // nouvel essai dans ~15 s
       return memo;
     } finally { pending = null; }
@@ -69,7 +73,7 @@ export async function assertWriteAllowed(store = '') {
     (a.subscription?.ends_at && Date.parse(a.subscription.ends_at) <= Date.now());
   if (timeExpired) { invalidateAccess(); a = await getAccess({ force: true }); }
   if (!a.logged) throw new Error('Connectez-vous pour modifier vos données.');
-  if (a.stale) throw new Error('Vérification de l’abonnement impossible. Connectez-vous à Internet avant toute modification.');
+  if (a.stale && !a.offlineGrace) throw new Error('Vérification de l’abonnement impossible depuis trop longtemps. Connectez-vous à Internet pour pouvoir modifier vos données.');
   if (!a.writeAllowed) throw new Error(a.suspended ? 'Votre abonnement a été suspendu par l’administrateur. Accès en lecture seule : vous pouvez consulter et exporter vos données.' : 'Votre période d’essai est terminée. Accès en lecture seule : vous pouvez consulter et exporter vos données, mais pas les créer, modifier ou supprimer.');
 }
 const KINDS = { invoices: ['invoices', 'factures'], delivery: ['bl', 'bons de livraison'], credit_notes: ['invoices', 'avoirs'], stock: ['articles', 'articles en stock'], clients: ['clients', 'clients'], companies: ['entrepreneurs', 'entreprises'] };

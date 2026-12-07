@@ -234,3 +234,10 @@ Dans **Abonnement → Zone dangereuse**, l'utilisateur tape `SUPPRIMER`, puis co
 - La suspension conserve le compte, les données et la date de fin ; le client passe en lecture seule.
 - Contrôle côté serveur : une suspension bloque également la synchronisation, y compris si l'essai initial serait encore valide.
 - Migration SQL à appliquer manuellement : `v17-5-gestion-suspension-abonnements.sql` (après v17-1 à v17-4).
+
+## v17.8 — version de lancement
+- **Hors ligne** : modifications autorisées jusqu'à 72 h après la dernière vérification serveur (au lieu d'une lecture seule immédiate).
+- **CSP et en-têtes de sécurité** (`index.html` + `_headers`).
+- Bouton « Supprimer mes données du cloud » retiré (droit DELETE retiré par v17-3) : suppression via « Supprimer mon compte ».
+- `GUIDE-LANCEMENT.md` réécrit et `RAPPORT-DE-CONTROLE-V17-8.md` (ce qui a été testé, ce qui reste à tester).
+

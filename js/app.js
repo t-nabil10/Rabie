@@ -92,7 +92,7 @@ async function route() {
   document.querySelectorAll('#bottom [data-k], #sheet [data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === k));
   more.classList.toggle('on', !PRIMARY.some(p => p[0] === k));
   try { await fn(view);
-    if (k !== 'abonnements') { const a = await accessState(); if (a.logged && a.readOnly && view.isConnected) { const note = document.createElement('div'); note.className = 'card'; note.setAttribute('role','status'); note.innerHTML = `<p class=\"warn\" style=\"margin:0\"><b>Mode lecture seule.</b> ${a.stale ? 'Vérification de l’abonnement indisponible : connectez-vous à Internet avant toute modification.' : 'Votre essai est terminé. Vous pouvez consulter et exporter vos données, mais pas les créer, modifier ou supprimer.'} <a href=\"#abonnements\">Voir les abonnements</a></p>`; view.prepend(note); } }
+    if (k !== 'abonnements') { const a = await accessState(); if (a.logged && a.readOnly && view.isConnected) { const note = document.createElement('div'); note.className = 'card'; note.setAttribute('role','status'); note.innerHTML = `<p class=\"warn\" style=\"margin:0\"><b>Mode lecture seule.</b> ${a.stale ? 'Vérification de l’abonnement indisponible depuis trop longtemps : connectez-vous à Internet pour pouvoir modifier vos données.' : 'Votre essai est terminé. Vous pouvez consulter et exporter vos données, mais pas les créer, modifier ou supprimer.'} <a href=\"#abonnements\">Voir les abonnements</a></p>`; view.prepend(note); } }
   } catch (e) { console.error(e); toast('Erreur : ' + e.message, true); }
 }
 
