@@ -2,6 +2,7 @@ import * as db from './database.js';
 import { esc, toast } from './ui.js';
 import { fmtMAD, fmtDate, todayISO } from './invoice-logic.js';
 import { toCSV, download } from './csv.js';
+import { renderBalanceGeneralPdf } from './pdf-generator.js';
 
 let ACTIVE_CHART = [];
 const round = n => Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100;
@@ -116,6 +117,18 @@ export async function renderLedger(root, invoices, companies) {
       <div class="bar"><button class="btn p" id="gl-export">Exporter le grand livre (CSV)</button></div>
       <div id="gl-summary"></div><div id="gl-table"></div>
     </details>
+    <details open style="margin-top:18px" id="general-balance">
+      <summary><b>Balance générale — tous les comptes</b></summary>
+      <p style="font-size:13px;color:var(--muted)">Synthèse des mouvements Débit/Crédit et des soldes de chaque compte. Par défaut, seules les écritures validées sont prises en compte. Vous pouvez inclure les brouillons pour contrôler les écritures en attente.</p>
+      <div class="filters" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-top:12px">
+        <div><label for="bg-from">Du</label><input id="bg-from" type="date"></div>
+        <div><label for="bg-to">Au</label><input id="bg-to" type="date"></div>
+        <div><label for="bg-company">Entreprise</label><select id="bg-company"><option value="">Toutes les entreprises</option>${companies.map(c=>`<option value="${esc(c.id)}">${esc(`${c.nom||''} ${c.prenom||''}`.trim())}</option>`).join('')}</select></div>
+        <div><label for="bg-status">Écritures prises en compte</label><select id="bg-status"><option value="validée">Validées uniquement</option><option value="all">Toutes (validées + brouillons)</option><option value="brouillon">Brouillons uniquement</option></select></div>
+      </div>
+      <div class="bar"><button class="btn p" id="bg-csv">Exporter la balance (CSV)</button><button class="btn" id="bg-pdf">Exporter la balance (PDF)</button></div>
+      <div id="bg-summary"></div><div id="bg-table"></div>
+    </details>
     <p style="font-size:12px;color:var(--muted);margin-bottom:0">Les brouillons sont recalculés si la facture source change. Une écriture validée est conservée et ne se modifie pas automatiquement. Les paiements enregistrés sur les factures génèrent aussi un brouillon de règlement : débit caisse/banque selon le mode, crédit clients (3421). Les factures d'achat et les charges génèrent un débit du compte sélectionné et de TVA récupérable, avec crédit fournisseurs (4411). Les règlements fournisseurs débitent 4411 et créditent la trésorerie.</p></section>`);
   const zone = root.querySelector('#ledger-zone');
   const $ = id => zone.querySelector('#'+id);
@@ -145,6 +158,35 @@ export async function renderLedger(root, invoices, companies) {
   for (const item of chart) if (!glAccounts.has(String(item[2]))) glAccounts.set(String(item[2]), item[3]);
   glAccount.insertAdjacentHTML('beforeend', [...glAccounts.entries()].sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true})).map(([code,title])=>`<option value="${esc(code)}">${esc(code)} — ${esc(title)}</option>`).join(''));
   let glExportRows = [];
+  let balanceRows = [], balanceTotals = null;
+  const balanceToday = todayISO(); $('bg-from').value = `${balanceToday.slice(0,4)}-01-01`; $('bg-to').value = balanceToday;
+  const drawGeneralBalance = () => {
+    const from = $('bg-from').value, to = $('bg-to').value, companyId = $('bg-company').value, status = $('bg-status').value;
+    if (from && to && from > to) { $('bg-summary').innerHTML='<p class="empty">La date de début doit précéder la date de fin.</p>'; $('bg-table').innerHTML=''; balanceRows=[]; balanceTotals=null; return; }
+    const selected = existing.filter(e => e.date && (!companyId || e.companyId === companyId) && (status === 'all' || e.status === status));
+    const accounts = new Map();
+    for (const entry of selected) for (const line of (entry.lines || [])) {
+      const code=String(line.account||'').trim(); if(!code) continue;
+      if(!accounts.has(code)) accounts.set(code,{account:code,label:line.label||label(code)||'Compte',openingDebit:0,openingCredit:0,debit:0,credit:0});
+      const a=accounts.get(code), d=round(line.debit), c=round(line.credit);
+      if(from && entry.date < from){a.openingDebit=round(a.openingDebit+d);a.openingCredit=round(a.openingCredit+c);}
+      else if((!from || entry.date>=from) && (!to || entry.date<=to)){a.debit=round(a.debit+d);a.credit=round(a.credit+c);}
+    }
+    balanceRows=[...accounts.values()].map(a=>{const net=round(a.openingDebit-a.openingCredit+a.debit-a.credit);return {...a,openingNet:round(a.openingDebit-a.openingCredit),closingDebit:Math.max(0,net),closingCredit:Math.max(0,-net),closing:net};})
+      .filter(a=>a.openingDebit||a.openingCredit||a.debit||a.credit)
+      .sort((a,b)=>a.account.localeCompare(b.account,'fr',{numeric:true}));
+    const sum=k=>round(balanceRows.reduce((v,a)=>v+Number(a[k]||0),0));
+    balanceTotals={openingDebit:sum('openingDebit'),openingCredit:sum('openingCredit'),debit:sum('debit'),credit:sum('credit'),closingDebit:sum('closingDebit'),closingCredit:sum('closingCredit')};
+    const diff=round(balanceTotals.closingDebit-balanceTotals.closingCredit), fmt=n=>fmtMAD(n)+' DH';
+    $('bg-summary').innerHTML=`<div class="stats"><div class="stat"><b>${balanceRows.length}</b><span>Comptes mouvementés</span></div><div class="stat"><b>${fmt(balanceTotals.debit)}</b><span>Total débit période</span></div><div class="stat"><b>${fmt(balanceTotals.credit)}</b><span>Total crédit période</span></div><div class="stat"><b>${fmt(balanceTotals.closingDebit)}</b><span>Soldes débiteurs</span></div><div class="stat"><b>${fmt(balanceTotals.closingCredit)}</b><span>Soldes créditeurs</span></div></div><p class="${Math.abs(diff)<0.01?'':'warn'}" style="font-size:13px">${Math.abs(diff)<0.01?'Balance équilibrée (soldes débiteurs = soldes créditeurs).':`Écart de balance : ${fmt(Math.abs(diff))}. Vérifiez les écritures et les filtres.`}</p>`;
+    $('bg-table').innerHTML=balanceRows.length?`<div class="tw"><table style="min-width:920px"><thead><tr><th>Compte</th><th>Intitulé</th><th style="text-align:right">Débit période</th><th style="text-align:right">Crédit période</th><th style="text-align:right">Solde débiteur</th><th style="text-align:right">Solde créditeur</th></tr></thead><tbody>${balanceRows.map(a=>`<tr><td><b>${esc(a.account)}</b></td><td>${esc(a.label)}</td><td style="text-align:right">${fmtMAD(a.debit)}</td><td style="text-align:right">${fmtMAD(a.credit)}</td><td style="text-align:right">${fmtMAD(a.closingDebit)}</td><td style="text-align:right">${fmtMAD(a.closingCredit)}</td></tr>`).join('')}<tr><td colspan="2"><b>TOTAUX</b></td><td style="text-align:right"><b>${fmtMAD(balanceTotals.debit)}</b></td><td style="text-align:right"><b>${fmtMAD(balanceTotals.credit)}</b></td><td style="text-align:right"><b>${fmtMAD(balanceTotals.closingDebit)}</b></td><td style="text-align:right"><b>${fmtMAD(balanceTotals.closingCredit)}</b></td></tr></tbody></table></div>`:'<p class="empty">Aucun mouvement comptable pour ces filtres.</p>';
+  };
+  const balanceExportData = () => balanceRows.map(a=>({account:a.account,label:a.label,openingDebit:a.openingDebit.toFixed(2),openingCredit:a.openingCredit.toFixed(2),debit:a.debit.toFixed(2),credit:a.credit.toFixed(2),closingDebit:a.closingDebit.toFixed(2),closingCredit:a.closingCredit.toFixed(2)}));
+  ['bg-from','bg-to','bg-company','bg-status'].forEach(id=>$(id).addEventListener('change',drawGeneralBalance));
+  $('bg-csv').onclick=()=>{if(!balanceRows.length)return toast('Aucun compte à exporter pour cette période.',true);download(`balance-generale_${$('bg-from').value||'debut'}_${$('bg-to').value||'fin'}.csv`,toCSV(balanceExportData(),[{key:'account',label:'Compte'},{key:'label',label:'Intitulé'},{key:'openingDebit',label:'Solde antérieur débit'},{key:'openingCredit',label:'Solde antérieur crédit'},{key:'debit',label:'Débit période'},{key:'credit',label:'Crédit période'},{key:'closingDebit',label:'Solde débiteur'},{key:'closingCredit',label:'Solde créditeur'}]));};
+  $('bg-pdf').onclick=()=>{if(!balanceRows.length)return toast('Aucun compte à exporter pour cette période.',true);const bytes=renderBalanceGeneralPdf({from:$('bg-from').value,to:$('bg-to').value,company:$('bg-company').selectedOptions[0]?.textContent||'Toutes les entreprises',status:$('bg-status').selectedOptions[0]?.textContent||'',rows:balanceRows,totals:balanceTotals});download(`balance-generale_${$('bg-from').value||'debut'}_${$('bg-to').value||'fin'}.pdf`,bytes,'application/pdf');};
+  drawGeneralBalance();
+
   const drawGeneralLedger = () => {
     const code = glAccount.value, from = $('gl-from').value, to = $('gl-to').value, status = $('gl-status').value;
     if (from && to && from > to) { $('gl-summary').innerHTML = '<p class="empty">La date de début doit précéder la date de fin.</p>'; $('gl-table').innerHTML=''; glExportRows=[]; return; }

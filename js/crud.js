@@ -5,10 +5,11 @@ import { esc, toast, modal, confirmDlg } from './ui.js';
 import { parseCSV, toCSV, download } from './csv.js';
 
 export const iceError = v => (v && !/^\d{15}$/.test(v)) ? "L'ICE doit contenir exactement 15 chiffres." : '';
-const norm = s => String(s ?? '').trim().toLowerCase();
+const norm = s => String(s ?? '').replace(/^\uFEFF/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 export function createModule(cfg) {
   const { store, singular, sample, fields, searchKeys, csv = false, dupCheck = () => '', beforeDelete = async () => '' } = cfg;
+  const bulkDelete = ['clients', 'entrepreneurs'].includes(store);
 
   return async function render(root) {
     const opts = {};
@@ -23,6 +24,7 @@ export function createModule(cfg) {
       <div class="bar">
         <input class="grow" id="q" type="search" placeholder="Rechercher…" aria-label="Rechercher">
         <button class="btn p" id="add">Ajouter ${esc(singular)}</button>
+        ${bulkDelete ? `<button class="btn d" id="bulk-del" disabled>Supprimer la sélection (0)</button>` : ''}
         ${csv ? `<button class="btn" id="tpl">Modèle CSV</button><button class="btn" id="imp">Importer CSV</button><button class="btn" id="exp">Exporter CSV</button>
         <input type="file" id="file" accept=".csv,text/csv" hidden>` : ''}
       </div>
@@ -30,12 +32,13 @@ export function createModule(cfg) {
     const list = root.querySelector('#list');
 
     function draw() {
+      const bulkBtn = root.querySelector('#bulk-del'); if (bulkBtn) { bulkBtn.disabled = true; bulkBtn.textContent = 'Supprimer la sélection (0)'; }
       const n = norm(q);
       const shown = rows.filter(r => !n || searchKeys.some(k => norm(r[k]).includes(n)));
       if (!shown.length) { list.innerHTML = `<div class="empty">${rows.length ? 'Aucun résultat.' : `${singular.startsWith('une ') ? 'Aucune' : 'Aucun'} ${esc(singular.replace(/^(un|une) /,''))} pour le moment. Cliquez sur « Ajouter ${esc(singular)} ».`}</div>`; return; }
       const cols = fields.filter(f => f.list);
-      list.innerHTML = `<table><thead><tr>${cols.map(f => `<th>${esc(f.label)}</th>`).join('')}<th></th></tr></thead><tbody>` +
-        shown.map(r => `<tr>${cols.map(f => `<td>${esc(show(f, r[f.key]))}</td>`).join('')}<td class="act">
+      list.innerHTML = `<table><thead><tr>${bulkDelete ? '<th><input type="checkbox" id="select-all" aria-label="Tout sélectionner"></th>' : ''}${cols.map(f => `<th>${esc(f.label)}</th>`).join('')}<th></th></tr></thead><tbody>` +
+        shown.map(r => `<tr>${bulkDelete ? `<td><input type="checkbox" data-select="${r.id}" aria-label="Sélectionner"></td>` : ''}${cols.map(f => `<td>${esc(show(f, r[f.key]))}</td>`).join('')}<td class="act">
           <button class="btn s" data-e="${r.id}">Modifier</button> <button class="btn s d" data-d="${r.id}">Supprimer</button></td></tr>`).join('') + '</tbody></table>';
     }
     draw();
@@ -94,17 +97,20 @@ export function createModule(cfg) {
         const f = file.files[0]; file.value = ''; if (!f) return;
         let parsed; try { parsed = parseCSV(await f.text()); } catch { return toast('Fichier CSV illisible.', true); }
         if (!parsed.length) return toast('Le fichier CSV est vide.', true);
-        const byLabel = Object.fromEntries(fields.map(x => [norm(x.label), x.key])), byKey = Object.fromEntries(fields.map(x => [norm(x.key), x.key]));
-        let ok = 0, dup = 0, bad = 0; const pool = [...rows];
+        const byLabel = Object.fromEntries(fields.flatMap(x => [[norm(x.label), x.key], ...(x.aliases || []).map(a => [norm(a), x.key])])), byKey = Object.fromEntries(fields.map(x => [norm(x.key), x.key]));
+        let ok = 0, updated = 0, dup = 0, bad = 0; const pool = [...rows];
         for (const line of parsed) {
           const data = {};
-          for (const [h, v] of Object.entries(line)) { const k = byKey[norm(h)] || byLabel[norm(h)]; if (k) data[k] = v; }
+          for (const [h, v] of Object.entries(line)) { const k = byKey[norm(h)] || byLabel[norm(h)]; if (k) data[k] = String(v ?? '').trim(); }
           for (const x of fields) { data[x.key] ??= ''; if (x.pad && /^\d+$/.test(data[x.key]) && data[x.key].length < x.pad && data[x.key].length >= x.pad - 2) data[x.key] = data[x.key].padStart(x.pad, '0'); } // Excel supprime les 0 initiaux
-          if (validate(data, null, pool)) { (dupCheck(data, null, pool) ? dup++ : bad++); continue; }
-          const saved = await db.put(store, data); pool.push(saved); ok++;
+          for (const x of fields.filter(f => f.options)) { const option = opts[x.key].find(o => norm(o.v) === norm(data[x.key]) || norm(o.l) === norm(data[x.key])); if (option) data[x.key] = option.v; }
+          if (store === 'entrepreneurs' && data.typeEntreprise) { const st = norm(data.typeEntreprise); if (['autoentrepreneur','autoentreprise','ae'].includes(st)) data.typeEntreprise = 'auto-entrepreneur'; else if (['entreprise','societe','sarl','sa','sasu','snc','personnephysique'].includes(st)) data.typeEntreprise = 'entreprise'; }
+          const match = pool.find(r => data.ice ? (r.ice && r.ice === data.ice) : (data.nom && norm(r.nom) === norm(data.nom)));
+          if (match) { for (const x of fields) if (!data[x.key]) data[x.key] = match[x.key] ?? ''; if (validate(data, match, pool)) { bad++; continue; } const saved = await db.put(store, { ...match, ...data, id: match.id }); pool[pool.indexOf(match)] = saved; updated++; }
+          else { if (validate(data, null, pool)) { (dupCheck(data, null, pool) ? dup++ : bad++); continue; } const saved = await db.put(store, data); pool.push(saved); ok++; }
         }
         await load(); draw();
-        toast(`Import : ${ok} ajouté(s), ${dup} doublon(s) ignoré(s), ${bad} ligne(s) invalide(s).`, !ok);
+        toast(`Import : ${ok} ajouté(s), ${updated} mis à jour, ${dup} doublon(s) ignoré(s), ${bad} ligne(s) invalide(s).`, !ok && !updated);
       };
     }
   };

@@ -31,8 +31,8 @@ export function makeDrafts(e, c, g, y, m, opt = {}) {
     entrepreneurId: e.id, clientId: c.id, groupId: g.id, year: y, month: m, slice: p.slice,
     periodStart: p.start, periodEnd: p.end, date: invoiceDate(p.slice, y, m, opt), description: g.description,
     jours: Number(g.jours), montant: Number(g.montant), prixUnitaire: Math.round(g.montant / g.jours * 100) / 100,
-    entrepreneur: pick(e, ['nom','prenom','ice','adresse','telephone','email','identifiantFiscal','registreCommerce','taxeProfessionnelle','numeroAE','cin','rib']),
-    client: pick(c, ['nom','ice','adresse','telephone','email']),
+    entrepreneur: pick(e, ['nom','prenom','ice','adresse','telephone','email','identifiantFiscal','registreCommerce','taxeProfessionnelle','cnss','numeroAE','cin','rib']),
+    client: pick(c, ['nom','ice','identifiantFiscal','registreCommerce','adresse','telephone','email']),
   }));
 }
 
@@ -71,7 +71,7 @@ export function montantEnLettres(amount) {
 }
 
 // ---- Facture commerciale : articles, TVA par ligne, HT / TVA par taux / TTC ----
-export const parties = (e, c) => ({ entrepreneur: pick(e, ['nom','prenom','ice','adresse','telephone','email','identifiantFiscal','registreCommerce','taxeProfessionnelle','numeroAE','cin','rib']), client: pick(c, ['nom','ice','adresse','telephone','email']) });
+export const parties = (e, c) => ({ entrepreneur: pick(e, ['nom','prenom','ice','adresse','telephone','email','identifiantFiscal','registreCommerce','taxeProfessionnelle','cnss','numeroAE','cin','rib']), client: pick(c, ['nom','ice','identifiantFiscal','registreCommerce','adresse','telephone','email']) });
 const r2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 // Chaque ligne : HT = quantité x prix HT (arrondi 2 déc.). TVA calculée par taux sur la base HT de ce taux. TTC = HT + TVA.
 export function computeTotals(lines, { exonere = false } = {}) {

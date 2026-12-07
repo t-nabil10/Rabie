@@ -39,7 +39,7 @@ export async function renderComptabilite(root) {
       <div class="bar"><button class="btn p" id="cex">Exporter le journal (CSV)</button><button class="btn" id="ctx">Exporter le récapitulatif TVA (CSV)</button></div>
     </div>
     <div id="cstats"></div><div id="cvat"></div><div id="cjournal"></div>
-    <div class="card" style="border-left:4px solid var(--accent)"><b>Important — première étape</b><p style="margin:6px 0 0;color:var(--muted);font-size:13px">Ce journal est une base de suivi des ventes et de la TVA, pas encore un grand livre en partie double ni une déclaration fiscale. Le plan comptable, les journaux d'achats, les comptes de trésorerie, le grand livre et la balance seront ajoutés dans les étapes suivantes. Faites valider les traitements fiscaux par votre comptable.</p></div>`;
+    <div class="card" style="border-left:4px solid var(--accent)"><b>Important — première étape</b><p style="margin:6px 0 0;color:var(--muted);font-size:13px">Ce journal présente le suivi des ventes et de la TVA ; les écritures en partie double, le Grand Livre et la Balance générale sont regroupés dans le journal comptable ci-dessous. Il ne constitue pas à lui seul une déclaration fiscale. Le plan comptable, les journaux d’achats, les comptes de trésorerie, le Grand Livre et la Balance générale sont disponibles dans le journal des écritures ci-dessous. Faites valider les traitements fiscaux par votre comptable.</p></div>`;
   const $ = id => root.querySelector('#' + id);
   let rows = [], vat = {};
   function calculate() {

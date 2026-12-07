@@ -85,6 +85,8 @@ function pageClassic(d, v) {
   d.wrap(c.adresse, 180, 9.5).slice(0, 3).forEach((l, i) => l && d.text(70, 211 + i * 14, l, { size: 9.5, color: TXT }));
   d.wrap(e.adresse, 180, 9.5).slice(0, 2).forEach((l, i) => l && d.text(339, 211 + i * 14, l, { size: 9.5, color: TXT }));
   if (c.ice) d.text(70, 291, `ICE: ${c.ice}`, { size: 9.5, color: TXT });
+  if (c.identifiantFiscal) d.text(70, 305, `IF: ${c.identifiantFiscal}`, { size: 8.5, color: TXT });
+  if (c.registreCommerce) d.text(70, 318, `RC: ${c.registreCommerce}`, { size: 8.5, color: TXT });
   if (e.cin) d.text(339, 249, `CNIE: ${e.cin}`, { size: 9.5, color: TXT });
   d.text(339, 268, `ICE: ${e.ice}`, { size: 9.5, color: TXT });
 
@@ -120,9 +122,9 @@ const INK = [0.12, 0.13, 0.15], GREYT = [0.42, 0.44, 0.48], GREYL = [0.8, 0.81, 
 const docTitle = v => (v.kind === 'bl' ? 'BON DE LIVRAISON' : v.kind === 'avoir' ? 'AVOIR' : v.kind === 'devis' ? 'DEVIS' : v.kind === 'acompte' ? 'FACTURE D’ACOMPTE' : 'FACTURE') + (v.documentMode === 'test' ? ' — TEST' : '');
 const fullName = e => `${e.nom} ${e.prenom || ''}`.trim();
 const roleLabel = v => v.kind === 'bl' ? '' : (v.entrepreneur?.typeEntreprise === 'auto-entrepreneur' ? 'Auto-entrepreneur' : 'Entreprise');
-const sellerLines = e => [e.adresse, e.cin && `CNIE : ${e.cin}`, e.telephone && `Tél : ${e.telephone}`, e.email, e.identifiantFiscal && `IF : ${e.identifiantFiscal}`, e.registreCommerce && `RC : ${e.registreCommerce}`, e.taxeProfessionnelle && `TP : ${e.taxeProfessionnelle}`].filter(Boolean);
-const buyerLines = c => [c.adresse, c.ice && `ICE : ${c.ice}`].filter(Boolean);
-const footInfo = (e, name, lab) => [(lab ? `${lab} : ${name}` : name), e.cin && `CNIE: ${e.cin}`, e.telephone && `Tél: ${e.telephone}`, e.ice && `ICE: ${e.ice}`, e.identifiantFiscal && `IF: ${e.identifiantFiscal}`, e.registreCommerce && `RC: ${e.registreCommerce}`, e.taxeProfessionnelle && `TP: ${e.taxeProfessionnelle}`].filter(Boolean).join(' | ');
+const sellerLines = e => [e.adresse, [e.cin && `CNIE : ${e.cin}`, e.telephone && `Tél : ${e.telephone}`].filter(Boolean).join(' · '), e.email, e.registreCommerce && `RC : ${e.registreCommerce}`, e.taxeProfessionnelle && `Taxe professionnelle : ${e.taxeProfessionnelle}`, e.cnss && `CNSS : ${e.cnss}`].filter(Boolean);
+const buyerLines = c => [c.adresse, c.ice && `ICE : ${c.ice}`, c.identifiantFiscal && `IF : ${c.identifiantFiscal}`, c.registreCommerce && `RC : ${c.registreCommerce}`].filter(Boolean);
+const footInfo = (e, name, lab) => [(lab ? `${lab} : ${name}` : name), e.cin && `CNIE: ${e.cin}`, e.telephone && `Tél: ${e.telephone}`, e.ice && `ICE: ${e.ice}`, e.identifiantFiscal && `IF: ${e.identifiantFiscal}`, e.registreCommerce && `RC: ${e.registreCommerce}`, e.taxeProfessionnelle && `TP: ${e.taxeProfessionnelle}`, e.cnss && `CNSS: ${e.cnss}`].filter(Boolean).join(' | ');
 const oneLine = a => String(a || '').replace(/\s*\n\s*/g, ' ');
 // Logo de l'entreprise (si défini) : renvoie la largeur occupée
 function drawLogo(d, v, x, y, maxW, maxH) {
@@ -218,6 +220,7 @@ function simpleTop(d, v) {
   d.text(lx, 52, name, { size: 13, bold: true, color: INK });
   if (lab) d.text(lx, 66, lab, { size: 8.5, color: GREYT });
   d.text(lx, lab ? 79 : 66, `ICE : ${e.ice}`, { size: 8.5, color: GREYT });
+  if (e.identifiantFiscal) d.text(lx, lab ? 92 : 79, `IF : ${e.identifiantFiscal}`, { size: 8.5, color: GREYT });
   d.text(555, 54, docTitle(v), { size: docTitle(v).length > 8 ? 16 : 24, bold: true, align: 'r', color: INK });
   d.text(555, 74, `N° ${v.number}`, { size: 10.5, bold: true, align: 'r', color: INK });
   d.text(555, 88, `Date : ${fmtDate(v.date)}`, { size: 9, align: 'r', color: GREYT });
@@ -424,6 +427,50 @@ function pageBL(d, v) {
   d.text(40, sy, `Fait à ${v.city || 'Casablanca'}, le ${fmtDate(v.date)}`, { size: 9.5, color: TXT });
   d.box(40, sy + 16, 240, 90, [0.85, 0.85, 0.85]); d.text(160, sy + 34, 'Livré par', { size: 8.5, align: 'c', color: MUTED }); d.text(160, sy + 96, name, { size: 9.5, bold: true, align: 'c', color: NAVY });
   d.box(315, sy + 16, 240, 90, [0.85, 0.85, 0.85]); d.text(435, sy + 34, 'Reçu par (nom, date, cachet et signature)', { size: 8.5, align: 'c', color: MUTED });
+}
+
+// Export PDF de la balance générale (format A4, plusieurs pages si nécessaire).
+export function renderBalanceGeneralPdf(report) {
+  const d = new Doc(), navy = [0.043, 0.145, 0.271], pale = [0.91, 0.94, 0.97], ink = [0.12, 0.13, 0.15], muted = [0.42, 0.44, 0.48];
+  const money = n => Number(n || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dateLabel = value => value ? fmtDate(value) : '—';
+  const widths = [55, 150, 75, 75, 80, 80], xs = [40];
+  for (const w of widths) xs.push(xs[xs.length - 1] + w);
+  let y = 0, page = 0;
+  const header = () => {
+    d.add(); page++;
+    d.rect(0, 0, 595, 9, navy);
+    d.text(40, 43, 'BALANCE GÉNÉRALE', { size: 20, bold: true, color: navy });
+    d.text(40, 62, `Entreprise : ${report.company || 'Toutes les entreprises'}`, { size: 8.5, color: ink });
+    d.text(40, 77, `Période : ${dateLabel(report.from)} au ${dateLabel(report.to)}`, { size: 8.5, color: ink });
+    d.text(555, 77, report.status || '', { size: 8, align: 'r', color: muted });
+    y = 101;
+    d.rect(40, y, 515, 28, navy);
+    const heads = ['Compte', 'Intitulé', 'Débit période', 'Crédit période', 'Solde débiteur', 'Solde créditeur'];
+    heads.forEach((h, i) => d.text(xs[i] + (i === 0 || i === 1 ? 5 : widths[i] - 5), y + 18, h, { size: 7.2, bold: true, color: [1,1,1], align: i < 2 ? 'l' : 'r' }));
+    y += 28;
+  };
+  header();
+  for (const row of (report.rows || [])) {
+    if (y > 748) header();
+    const vals = [String(row.account || ''), String(row.label || ''), money(row.debit), money(row.credit), money(row.closingDebit), money(row.closingCredit)];
+    d.rect(40, y, 515, 25, pale);
+    vals.forEach((v, i) => {
+      const max = i === 1 ? 28 : 16;
+      const shown = v.length > max ? v.slice(0, max - 1) + '…' : v;
+      d.text(xs[i] + (i < 2 ? 5 : widths[i] - 5), y + 16, shown, { size: 7.6, bold: i === 0, color: ink, align: i < 2 ? 'l' : 'r' });
+    });
+    d.line(40, y + 25, 555, y + 25, [0.85, 0.87, 0.9], 0.5);
+    y += 25;
+  }
+  if (y > 730) header();
+  const t = report.totals || {};
+  d.rect(40, y + 4, 515, 30, navy);
+  d.text(45, y + 23, 'TOTAUX', { size: 8.5, bold: true, color: [1,1,1] });
+  [t.debit, t.credit, t.closingDebit, t.closingCredit].forEach((v, i) => d.text(xs[i + 3] - 5, y + 23, money(v), { size: 8, bold: true, color: [1,1,1], align: 'r' }));
+  d.text(40, 805, 'Document de contrôle comptable — à vérifier avant toute utilisation officielle.', { size: 7, color: muted });
+  d.text(555, 805, `Page ${page}`, { size: 7, color: muted, align: 'r' });
+  return d.build();
 }
 
 export const MODELS = { classique: pageClassic, pro: pagePro, simple: pageSimple, modern: pageModern };
