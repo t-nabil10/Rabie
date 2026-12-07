@@ -19,3 +19,9 @@ Ajout de la saisie indépendante des charges (loyer, téléphone et autres dépe
 - Protection contre la suppression d’un compte déjà utilisé dans des écritures ou des pièces.
 - Compte 61455 conservé pour les frais de téléphone.
 - Aucun script SQL requis : stockage dans le magasin settings existant.
+
+
+## v17.12.4 — Liaison fournisseurs et charges
+- Le formulaire Nouvelle charge permet maintenant de sélectionner un fournisseur déjà enregistré et de lier la charge à sa fiche via supplierId.
+- Le bénéficiaire libre reste disponible pour les dépenses sans fournisseur enregistré.
+- La section Aide explique la liaison et la conservation des fiches fournisseurs utilisées.
