@@ -11,3 +11,11 @@ Voir `RAPPORT-CONTROLE-V17-12-1.md` et la rubrique Aide > Comptabilité — Jour
 
 ## v17.12.2 — Charges de l’entreprise
 Ajout de la saisie indépendante des charges (loyer, téléphone et autres dépenses) sans obligation de créer une fiche fournisseur. Les charges réutilisent le registre, le suivi des règlements et les brouillons comptables existants, sans mouvement de stock. Le compte 61455 — Frais de téléphone est proposé. Voir `RAPPORT-CONTROLE-V17-12-2.md` et la rubrique Comptabilité de l’Aide intégrée.
+
+
+## v17.12.3 — Plan comptable configurable
+- Ajout de comptes personnalisés depuis le Journal des écritures.
+- Comptes personnalisés disponibles dans les formulaires d’achats et de charges après actualisation.
+- Protection contre la suppression d’un compte déjà utilisé dans des écritures ou des pièces.
+- Compte 61455 conservé pour les frais de téléphone.
+- Aucun script SQL requis : stockage dans le magasin settings existant.
