@@ -2,7 +2,7 @@ import { createModule, iceError } from './crud.js';
 const n = s => String(s ?? '').trim().toLowerCase();
 export const renderEntrepreneurs = createModule({
   store: 'entrepreneurs', singular: 'une entreprise', csv: true,
-  sample: { nom: 'BENALI', prenom: 'Youssef', ice: '001234567000089', telephone: '0612345678', email: 'youssef@exemple.ma', adresse: '12 RUE IBN SINA MAARIF CASABLANCA', identifiantFiscal: '12345678', numeroAE: '', cin: 'AB123456', rib: '' },
+  sample: { nom: 'BENALI', prenom: 'Youssef', ice: '001234567000089', telephone: '0612345678', email: 'youssef@exemple.ma', adresse: '12 RUE IBN SINA MAARIF CASABLANCA', identifiantFiscal: '12345678', registreCommerce: 'RC 12345', taxeProfessionnelle: 'TP 12345678', numeroAE: '', cin: 'AB123456', rib: '' },
   sortOf: r => `${r.nom} ${r.prenom}`.trim(),
   searchKeys: ['nom', 'prenom', 'ice', 'email', 'telephone'],
   fields: [
@@ -13,6 +13,8 @@ export const renderEntrepreneurs = createModule({
     { key: 'email', label: 'Email', type: 'email', list: true },
     { key: 'adresse', label: 'Adresse', full: true },
     { key: 'identifiantFiscal', label: 'Identifiant fiscal (IF)' },
+    { key: 'registreCommerce', label: 'Registre de commerce (RC)' },
+    { key: 'taxeProfessionnelle', label: 'Taxe professionnelle (TP / Patente)' },
     { key: 'numeroAE', label: "N° carte auto-entrepreneur" },
     { key: 'cin', label: 'CNIE' },
     { key: 'rib', label: 'RIB' },

@@ -3,6 +3,7 @@ import { dupKey, formatNumber, pad, computeTotals, parties, addDays, waLink, mai
 import { renderInvoices, previewCanvases } from './pdf-generator.js';
 import { modal, esc, toast } from './ui.js';
 import { download } from './csv.js';
+import { reserveDocumentNumber } from './numbering.js';
 
 export const DEFAULT_LEGAL = "Facture établie par auto-entrepreneur - Exonérée de TVA (Art. 91 CGI)";
 export const getDateOpts = async () => ({ dateMi: (await db.get('settings', 'dateMi'))?.value || '15', dateFin: (await db.get('settings', 'dateFin'))?.value || 'last' });
@@ -25,11 +26,10 @@ export async function createInvoices(drafts, { model } = {}) {
   const created = [], skipped = [];
   for (const d of [...drafts].sort((a, b) => a.date.localeCompare(b.date))) {
     if (keys.has(dupKey(d))) { skipped.push(d); continue; }
-    const [dy, dm] = d.date.split('-').map(Number), ck = `${d.entrepreneurId}|${dy}-${pad(dm)}`; // le numéro suit le mois de la DATE de facture
-    let n = ((await db.get('counters', ck)) || { value: 0 }).value, number;
-    do { n++; number = formatNumber(dy, dm, n); } while (used.has(`${d.entrepreneurId}|${number}`));
-    await db.put('counters', { key: ck, value: n });
-    created.push(await db.put('invoices', { ...d, number, legal, city, model, showPeriod, echeance: delai > 0 ? addDays(d.date, delai) : '' }));
+    const [dy, dm] = d.date.split('-').map(Number); // le numéro suit le mois de la DATE de facture
+    const number = await reserveDocumentNumber({ entrepreneurId: d.entrepreneurId, date: d.date, series: 'F', usedNumbers: [...used].filter(x => x.startsWith(`${d.entrepreneurId}|`)).map(x => x.slice(String(d.entrepreneurId).length + 1)) });
+    const issuedAt = new Date().toISOString();
+    created.push(await db.put('invoices', { ...d, number, legal, city, model, showPeriod, issuedAt, auditTrail: [{ at: issuedAt, action: 'Création et émission', detail: `Facture ${number} créée` }], echeance: delai > 0 ? addDays(d.date, delai) : '' }));
     keys.add(dupKey(d)); used.add(`${d.entrepreneurId}|${number}`);
   }
   return { created, skipped };
@@ -37,17 +37,17 @@ export async function createInvoices(drafts, { model } = {}) {
 
 // Suppression (journalisée) d'un ou plusieurs documents. Les compteurs ne sont pas touchés : un numéro n'est jamais réattribué.
 export async function deleteInvoices(invs) {
-  if (!invs.length) return;
-  const log = (await db.get('settings', 'deleteLog'))?.value || [], at = new Date().toISOString();
-  for (const inv of invs) log.push({ at, number: inv.number, entrepreneur: `${inv.entrepreneur.prenom || ''} ${inv.entrepreneur.nom}`.trim(), ice: inv.entrepreneur.ice, client: inv.client.nom, montant: inv.montant });
-  await db.put('settings', { key: 'deleteLog', value: log }); await db.delMany('invoices', invs.map(i => i.id));
+  if (!invs.length) return false;
+  // Les factures et avoirs émis sont des pièces justificatives : on conserve leur trace.
+  toast("Suppression désactivée pour les factures et avoirs émis. Pour corriger une facture, créez un avoir puis une nouvelle facture.", true);
+  return false;
 }
 export const deleteInvoice = inv => deleteInvoices([inv]);
 
 // Statut « envoyée » : { at, via } posé sur la facture (ou le BL). Synchronisé comme le reste des données.
 const storeOf = inv => inv.kind === 'bl' ? 'bl' : 'invoices';
-export async function markSent(invs, via = 'manuel') { const at = new Date().toISOString(); for (const i of invs) await db.put(storeOf(i), { ...i, envoyee: { at, via } }); }
-export async function unmarkSent(invs) { for (const i of invs) { const { envoyee, ...rest } = i; await db.put(storeOf(i), rest); } }
+export async function markSent(invs, via = 'manuel') { const at = new Date().toISOString(); for (const i of invs) await db.put(storeOf(i), { ...i, envoyee: { at, via }, auditTrail: [...(i.auditTrail || []), { at, action: 'Envoi', detail: `Document marqué envoyé (${via})` }] }); }
+export async function unmarkSent(invs) { for (const i of invs) { const { envoyee, ...rest } = i; const at = new Date().toISOString(); await db.put(storeOf(i), { ...rest, auditTrail: [...(i.auditTrail || []), { at, action: 'Statut d’envoi modifié', detail: 'Document marqué non envoyé' }] }); } }
 
 export const pdfBlob = invs => new Blob([renderInvoices(invs)], { type: 'application/pdf' });
 export const downloadPdf = (invs, name) => download(name, pdfBlob(invs), 'application/pdf');
@@ -93,16 +93,16 @@ export async function shareDirect(inv, { onSent } = {}) {
 export async function createCommercial({ e, c, date, lines, exonere, conditions, logoId, model, stockOut, echeance }) {
   const t = computeTotals(lines, { exonere }), [y, m] = date.split('-').map(Number), ck = `${e.id}|FC-${y}-${pad(m)}`;
   const used = new Set((await db.getAll('invoices')).filter(i => i.entrepreneurId === e.id).map(i => i.number));
-  let n = ((await db.get('counters', ck)) || { value: 0 }).value, number;
-  do { n++; number = formatNumber(y, m, n, 'FC'); } while (used.has(number));
-  await db.put('counters', { key: ck, value: n });
-  return db.put('invoices', { kind: 'commerciale', number, date, year: y, month: m, entrepreneurId: e.id, clientId: c.id, ...parties(e, c),
+  const number = await reserveDocumentNumber({ entrepreneurId: e.id, date, series: 'FC', usedNumbers: [...used] });
+  const issuedAt = new Date().toISOString();
+  return db.put('invoices', { kind: 'commerciale', number, date, year: y, month: m, entrepreneurId: e.id, clientId: c.id, ...parties(e, c), issuedAt, auditTrail: [{ at: issuedAt, action: 'Création et émission', detail: `Facture ${number} créée` }],
     lines: t.lines, exonere: !!exonere, totalHT: t.totalHT, tva: t.tva, totalTVA: t.totalTVA, totalTTC: t.totalTTC, montant: t.totalTTC,
     conditions: conditions || '', logoId: logoId || 'ae', model: model || await getModel(), stockOut: !!stockOut, echeance: echeance || '', legal: exonere ? await getLegal() : '', city: await getCity() });
 }
 
 // Modification d'une facture commerciale : le numéro reste inchangé, l'ancienne valeur est conservée dans « modifie ».
 export async function updateCommercial(inv, { c, date, lines, exonere, conditions, logoId, model, stockOut, echeance }) {
+  throw new Error('Modification directe désactivée pour une facture émise. Créez un avoir puis une nouvelle facture.');
   const t = computeTotals(lines, { exonere }), [y, m] = date.split('-').map(Number);
   return db.put('invoices', { ...inv, ...parties({ ...inv.entrepreneur }, c), clientId: c.id, date, year: y, month: m, lines: t.lines, exonere: !!exonere, totalHT: t.totalHT, tva: t.tva, totalTVA: t.totalTVA, totalTTC: t.totalTTC,
     montant: t.totalTTC, conditions: conditions || '', logoId: logoId || 'ae', model: model || inv.model || await getModel(), stockOut: !!stockOut, echeance: echeance || '', legal: exonere ? (inv.legal || await getLegal()) : '',

@@ -107,7 +107,7 @@ function pageClassic(d, v) {
   d.text(425, 744, name, { size: 9.5, bold: true, align: 'c', color: TXT });
 
   d.line(57, 785, 538, 785, [0.45, 0.58, 0.75], 1);
-  const info = [`Auto-Entrepreneur : ${name}`, e.cin && `CNIE : ${e.cin}`, e.telephone && `Tél: ${e.telephone}`, `ICE: ${e.ice}`, e.identifiantFiscal && `IF: ${e.identifiantFiscal}`].filter(Boolean).join(' | ');
+  const info = footInfo(e, name, 'Auto-entrepreneur');
   d.text(297, 803, info, { size: 6.8, align: 'c', color: GREY });
   if (e.adresse) d.text(297, 812, `Adresse : ${e.adresse.replace(/\s*\n\s*/g, ' ')}`, { size: 6.8, align: 'c', color: GREY });
 }
@@ -120,9 +120,9 @@ const INK = [0.12, 0.13, 0.15], GREYT = [0.42, 0.44, 0.48], GREYL = [0.8, 0.81, 
 const docTitle = v => v.kind === 'bl' ? 'BON DE LIVRAISON' : v.kind === 'avoir' ? 'AVOIR' : 'FACTURE';
 const fullName = e => `${e.nom} ${e.prenom || ''}`.trim();
 const roleLabel = v => v.kind === 'bl' ? '' : ((v.kind === 'commerciale' || v.kind === 'avoir') && !v.exonere ? 'Entreprise' : 'Auto-entrepreneur');
-const sellerLines = e => [e.adresse, e.cin && `CNIE : ${e.cin}`, e.telephone && `Tél : ${e.telephone}`, e.email].filter(Boolean);
+const sellerLines = e => [e.adresse, e.cin && `CNIE : ${e.cin}`, e.telephone && `Tél : ${e.telephone}`, e.email, e.identifiantFiscal && `IF : ${e.identifiantFiscal}`, e.registreCommerce && `RC : ${e.registreCommerce}`, e.taxeProfessionnelle && `TP : ${e.taxeProfessionnelle}`].filter(Boolean);
 const buyerLines = c => [c.adresse, c.ice && `ICE : ${c.ice}`].filter(Boolean);
-const footInfo = (e, name, lab) => [(lab ? `${lab} : ${name}` : name), e.cin && `CNIE : ${e.cin}`, e.telephone && `Tél: ${e.telephone}`, `ICE: ${e.ice}`, e.identifiantFiscal && `IF: ${e.identifiantFiscal}`].filter(Boolean).join(' | ');
+const footInfo = (e, name, lab) => [(lab ? `${lab} : ${name}` : name), e.cin && `CNIE: ${e.cin}`, e.telephone && `Tél: ${e.telephone}`, e.ice && `ICE: ${e.ice}`, e.identifiantFiscal && `IF: ${e.identifiantFiscal}`, e.registreCommerce && `RC: ${e.registreCommerce}`, e.taxeProfessionnelle && `TP: ${e.taxeProfessionnelle}`].filter(Boolean).join(' | ');
 const oneLine = a => String(a || '').replace(/\s*\n\s*/g, ' ');
 // Logo de l'entreprise (si défini) : renvoie la largeur occupée
 function drawLogo(d, v, x, y, maxW, maxH) {

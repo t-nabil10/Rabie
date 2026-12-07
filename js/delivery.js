@@ -1,4 +1,5 @@
 // Bons de livraison : articles et quantités (sans prix), sortie de stock automatique, facturation du BL.
+import { reserveDocumentNumber } from './numbering.js';
 import * as db from './database.js';
 import { esc, toast, confirmDlg } from './ui.js';
 import { today } from './forms.js';
@@ -10,11 +11,9 @@ import { setPrefill } from './commercial.js';
 const full = e => `${e.nom} ${e.prenom || ''}`.trim();
 
 export async function createBL({ e, c, date, lines, observations, logoId, stockOut }) {
-  const [y, m] = date.split('-').map(Number), ck = `${e.id}|BL-${y}-${pad(m)}`;
+  const [y, m] = date.split('-').map(Number);
   const used = new Set((await db.getAll('bl')).filter(b => b.entrepreneurId === e.id).map(b => b.number));
-  let n = ((await db.get('counters', ck)) || { value: 0 }).value, number;
-  do { n++; number = formatNumber(y, m, n, 'BL'); } while (used.has(number));
-  await db.put('counters', { key: ck, value: n });
+  const number = await reserveDocumentNumber({ entrepreneurId: e.id, date, series: 'BL', usedNumbers: [...used] });
   const bl = await db.put('bl', { kind: 'bl', number, date, year: y, month: m, entrepreneurId: e.id, clientId: c.id, ...parties(e, c), lines, observations: observations || '', logoId: logoId || 'ae', stockOut: !!stockOut, city: await getCity() });
   if (bl.stockOut) await sortieLines(bl.lines, { date, source: 'bl', refId: bl.id, note: `BL ${number}` });
   return bl;

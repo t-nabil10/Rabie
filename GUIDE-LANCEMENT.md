@@ -1,3 +1,12 @@
+
+## Mise à jour v17.8.3 — mentions légales et factures émises
+
+Cette version ne nécessite **aucune migration SQL**. Remplacez les fichiers de l'application par ceux de l'archive, puis dans l'application utilisez « Rechercher une mise à jour » ou rechargez après vidage du cache si nécessaire.
+
+Dans **Entreprises**, complétez les champs RC et TP/Patente. Les champs ICE et adresse du client sont déjà présents dans **Clients**. Les nouvelles factures commerciales impriment ces informations.
+
+À partir de cette version, les factures et avoirs émis sont conservés : leur suppression et leur modification directe sont désactivées. Pour corriger une facture, émettez un avoir lié, puis une nouvelle facture. L'historique des opérations est visible dans le détail du document. Les documents antérieurs à la mise à jour ne disposent pas rétroactivement d'un historique détaillé ; leurs données d'origine restent inchangées.
+
 # Guide de lancement — Facturation v17.8.2
 
 À suivre **dans l'ordre**, avant d'encaisser des clients. Chaque étape a un moyen de vérification.
@@ -89,3 +98,15 @@ H=(-H "apikey: $KEY" -H "Authorization: Bearer $TOKEN" -H "Content-Type: applica
 - **Support** : renseigner WhatsApp / e-mail dans `app_payment_settings`, répondre dans le délai annoncé. Vous n'êtes plus averti par e-mail d'une nouvelle demande de paiement : consultez régulièrement l'écran d'administration (menu Abonnement).
 - **Exploitation** : surveiller l'espace disque et les erreurs dans Supabase ; sauvegarder la base ; en cas de fuite de mot de passe administrateur, changer le mot de passe et vérifier la table `app_admins`.
 - **Limites connues** : le contrôle des quotas dans le navigateur peut être contourné par un utilisateur technique (l'application fonctionne localement) ; ce qui est protégé côté serveur, c'est la copie cloud, la synchronisation multi-appareils et la sauvegarde.
+
+
+## v17.8.4 — Numérotation centrale Supabase
+
+1. Avant de publier les nouveaux fichiers, ouvrir Supabase > SQL Editor > New query.
+2. Exécuter une seule fois `v17-8-4-numerotation-centralisee.sql`. Le script reprend les compteurs déjà présents dans les instantanés synchronisés `sync_facturation`.
+3. Attendre le message Success.
+4. Publier ensuite tous les fichiers du ZIP sur GitHub Pages.
+5. Les créations de factures F, FC, avoirs AV et bons BL nécessitent désormais une connexion Supabase active et Internet au moment de réserver le numéro. En cas d'indisponibilité, le document n'est pas créé ; le numéro déjà réservé peut rester consommé, jamais réattribué.
+6. Avant la mise en production, connecter et synchroniser tous les appareils existants afin que leurs compteurs historiques soient remontés. Ne pas créer de documents hors ligne pendant le basculement.
+
+La fonction SQL réserve le numéro dans une transaction atomique, isolée par compte utilisateur, entreprise, série et mois. La clé publique de l'application ne peut pas lire ni modifier directement la table des séquences ; seul l'appel RPC authentifié est autorisé.

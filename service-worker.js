@@ -1,5 +1,5 @@
 // Service worker : mode hors ligne. Pour publier une mise à jour, changez VERSION (les données IndexedDB ne sont pas touchées).
-const VERSION = 'v17.8.2';
+const VERSION = 'v17.8.4-central-numbering';
 const CACHE = 'facturation-' + VERSION;
 const ASSETS = [
  "./",
@@ -42,6 +42,7 @@ const ASSETS = [
  "js/supabase-sync.js",
  "js/ui.js",
  "js/version.js",
+ "js/numbering.js",
  "js/xlsx-reader.js",
  "js/zip.js",
  "icons/apple-touch-icon.png",

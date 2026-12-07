@@ -35,7 +35,7 @@ export async function renderHistory(root) {
     <select id="fv" aria-label="Envoi"><option value="">Envoi : tous</option><option value="non">À envoyer</option><option value="oui">Envoyées</option></select>
     <select id="fs" aria-label="Statut"><option value="">Tous les statuts</option>${Object.entries(STATUS_LABELS).map(([k, [l]]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
     <div class="bar"><button class="btn" id="csv">Exporter CSV</button><button class="btn" id="asm">Assembler en un PDF</button><button class="btn p" id="pem">PDF par entreprise…</button><button class="btn" id="rel">Relances impayés</button><button class="btn" id="cnt">Compteurs</button><span id="count" style="color:var(--muted)"></span></div>
-    <div class="bar" id="selbar"><button class="btn" id="bsel">Tout sélectionner</button><button class="btn" id="bclr">Tout désélectionner</button><button class="btn" id="bsent" disabled>Marquer envoyées</button><button class="btn" id="bunsent" disabled>Marquer non envoyées</button><button class="btn d" id="bdel" disabled>Supprimer la sélection (0)</button><span id="selinfo" style="color:var(--muted)"></span></div>
+    <div class="bar" id="selbar"><button class="btn" id="bsel">Tout sélectionner</button><button class="btn" id="bclr">Tout désélectionner</button><button class="btn" id="bsent" disabled>Marquer envoyées</button><button class="btn" id="bunsent" disabled>Marquer non envoyées</button><button class="btn d" id="bdel" disabled>Suppression désactivée</button><span id="selinfo" style="color:var(--muted)"></span></div>
     <div class="tw" id="list"></div>`;
   const $ = id => root.querySelector('#' + id);
   const st = i => payStatus(i, all);
@@ -48,7 +48,7 @@ export async function renderHistory(root) {
   function updateSel() {
     const rows = filtered(), n = rows.filter(i => sel.has(i.id)).length, all_ = $('selall');
     if (all_) { all_.checked = rows.length > 0 && n === rows.length; all_.indeterminate = n > 0 && n < rows.length; }
-    $('bdel').textContent = `Supprimer la sélection (${sel.size})`; $('bdel').disabled = !sel.size; $('bsent').disabled = $('bunsent').disabled = !sel.size; $('bsent').textContent = `Marquer envoyées (${sel.size})`; $('bunsent').textContent = `Marquer non envoyées (${sel.size})`; $('bsel').textContent = `Tout sélectionner (${rows.length})`;
+    $('bdel').textContent = 'Suppression désactivée (pièces conservées)'; $('bdel').disabled = true; $('bsent').disabled = $('bunsent').disabled = !sel.size; $('bsent').textContent = `Marquer envoyées (${sel.size})`; $('bunsent').textContent = `Marquer non envoyées (${sel.size})`; $('bsel').textContent = `Tout sélectionner (${rows.length})`;
     $('selinfo').textContent = sel.size ? `${sel.size} document(s) sélectionné(s) — les boutons PDF s'appliquent à la sélection` : '';
     $('asm').textContent = sel.size ? `Assembler la sélection en un PDF (${sel.size})` : 'Assembler en un PDF';
   }
@@ -81,6 +81,7 @@ export async function renderHistory(root) {
 
   // ---- suppression (unitaire ou en masse) ----
   async function deleteDocs(list, label) {
+    toast('Suppression désactivée pour les pièces émises. Utilisez un avoir pour corriger une facture.', true); return;
     const ids = new Set(list.map(i => i.id));
     const blocked = list.filter(i => i.kind !== 'avoir' && all.some(a => a.kind === 'avoir' && a.avoirDe === i.id && !ids.has(a.id))), todo = list.filter(i => !blocked.includes(i));
     if (!todo.length) return toast("Suppression impossible : ces factures ont des avoirs qui ne sont pas dans la sélection (supprimez d'abord les avoirs).", true);
@@ -118,14 +119,14 @@ export async function renderHistory(root) {
   function more(inv) {
     const m = modal(inv.number, `<div style="display:grid;gap:8px"><button class="btn" data-a="dl">Télécharger le PDF</button><button class="btn p" data-a="sd">Partager le PDF (WhatsApp, e-mail…)</button><button class="btn" data-a="sh">Aperçu et partage</button>
       <button class="btn" data-a="${inv.envoyee ? 'un' : 'se'}">${inv.envoyee ? 'Marquer comme non envoyée' : 'Marquer comme envoyée'}</button>${['impayee', 'partielle', 'retard'].includes(st(inv)) ? '<button class="btn" data-a="rl">Relancer le client (WhatsApp / e-mail)</button>' : ''}
-      ${inv.kind === 'avoir' ? '' : '<button class="btn" data-a="ed">Modifier la facture</button><button class="btn" data-a="av">Créer un avoir</button>'}<button class="btn d" data-a="rm">Supprimer</button><button class="btn" data-a="x">Fermer</button></div>`);
+      ${inv.kind === 'avoir' || inv.kind === 'bl' ? '' : '<button class="btn p" data-a="av">Créer un avoir / corriger</button>'}<div class="card"><b>Historique des opérations</b><div style="margin-top:8px;max-height:180px;overflow:auto">${[...(inv.auditTrail || []).map(x => ({ at: x.at, action: x.action, detail: x.detail || '' })), ...(inv.modifie || []).map(x => ({ at: x.at, action: 'Modification enregistrée (ancienne version)', detail: `Ancien montant : ${x.ancienTTC ?? '—'} MAD · Ancienne date : ${x.ancienneDate || '—'}` }))].sort((a,b) => String(b.at).localeCompare(String(a.at))).map(x => `<p style="margin:5px 0;font-size:12px"><b>${esc(x.action)}</b> · ${esc(x.at ? new Date(x.at).toLocaleString('fr-FR') : 'Date inconnue')}<br>${esc(x.detail || '')}</p>`).join('') || '<small>Aucun historique détaillé disponible pour ce document antérieur à cette version.</small>'}</div></div><button class="btn" data-a="x">Fermer</button></div>`);
     m.el.addEventListener('click', async e => {
       const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; m.close();
       if (a === 'dl') downloadPdf([inv], `${inv.number}.pdf`); if (a === 'sh') showPdf([inv], `${inv.number}.pdf`, { onSent: reload });
       if (a === 'sd') shareDirect(inv, { onSent: reload });
       if (a === 'se') { await markSent([inv], 'manuel'); await reload(); toast('Marquée envoyée.'); }
       if (a === 'un') { await unmarkSent([inv]); await reload(); toast('Marquée non envoyée.'); }
-      if (a === 'rl') openRelances({ only: `${inv.entrepreneurId}|${inv.clientId || inv.client.nom}`, includeDue: true, onChange: reload }); if (a === 'rm') deleteDocs([inv], 'Supprimer');
+      if (a === 'rl') openRelances({ only: `${inv.entrepreneurId}|${inv.clientId || inv.client.nom}`, includeDue: true, onChange: reload });
       if (a === 'av') openAvoir(inv.id, reload);
       if (a === 'ed') {
         if (all.some(x => x.kind === 'avoir' && x.avoirDe === inv.id)) return toast('Cette facture a un avoir : modification impossible (supprimez l\'avoir d\'abord).', true);

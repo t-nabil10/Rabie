@@ -1,4 +1,5 @@
 // Actions sur une facture existante : paiements, avoirs, modification d'une facture simple.
+import { reserveDocumentNumber } from './numbering.js';
 import * as db from './database.js';
 import { esc, toast, modal, confirmDlg } from './ui.js';
 import { formModal, num, today } from './forms.js';
@@ -24,18 +25,18 @@ export async function openPayments(invId, onChange) {
       <div class="err" id="perr" role="alert"></div><div class="foot"><button class="btn" id="pfull">Solder (payer le reste)</button><button class="btn p" id="padd">Ajouter le paiement</button></div>` : ''}
       <div class="foot"><button class="btn" id="pclose">Fermer</button></div>`;
   }
-  async function save(mutator) { const inv = await db.get('invoices', invId); mutator(inv); await db.put('invoices', inv); await onChange?.(); await draw(); }
+  async function save(mutator, action, detail = '') { const inv = await db.get('invoices', invId); mutator(inv); const at = new Date().toISOString(); inv.auditTrail = [...(inv.auditTrail || []), { at, action, detail }]; await db.put('invoices', inv); await onChange?.(); await draw(); }
   m.el.addEventListener('click', async e => {
     const id = e.target.id, q = x => m.el.querySelector(x);
     if (id === 'pclose') return m.close();
-    if (id === 'pecs') return save(i => { i.echeance = q('#pec').value; });
-    if (e.target.dataset.delp) { if (await confirmDlg('Supprimer ce paiement ?')) await save(i => { i.paiements = (i.paiements || []).filter(p => p.id !== e.target.dataset.delp); }); return; }
+    if (id === 'pecs') return save(i => { i.echeance = q('#pec').value; }, 'Échéance modifiée', q('#pec').value || 'Aucune échéance');
+    if (e.target.dataset.delp) { if (await confirmDlg('Supprimer ce paiement ?')) await save(i => { i.paiements = (i.paiements || []).filter(p => p.id !== e.target.dataset.delp); }, 'Paiement supprimé', `Référence ${e.target.dataset.delp}`); return; }
     if (id === 'padd' || id === 'pfull') {
       const all = await db.getAll('invoices'), inv = all.find(i => i.id === invId), reste = solde(inv, all).reste;
       const montant = id === 'pfull' ? reste : num(q('#pm').value), err = t => { q('#perr').textContent = t; };
       if (!(montant > 0)) return err('Indiquez un montant supérieur à 0.');
       if (montant > reste + 0.005) return err(`Le montant dépasse le reste à payer (${fmtMAD(reste)} MAD).`);
-      await save(i => { (i.paiements ||= []).push({ id: crypto.randomUUID().slice(0, 8), date: q('#pd').value || today(), montant: r2(montant), mode: q('#pmo').value, note: q('#pn').value.trim() }); });
+      await save(i => { (i.paiements ||= []).push({ id: crypto.randomUUID().slice(0, 8), date: q('#pd').value || today(), montant: r2(montant), mode: q('#pmo').value, note: q('#pn').value.trim() }); }, 'Paiement ajouté', `${r2(montant)} MAD — ${q('#pmo').value}`);
       toast('Paiement enregistré.');
     }
   });
@@ -44,14 +45,15 @@ export async function openPayments(invId, onChange) {
 
 // ---------------- Avoirs ----------------
 export async function createAvoir(inv, { lines, exonere, motif, date }) {
-  const t = computeTotals(lines, { exonere }), [y, m] = date.split('-').map(Number), ck = `${inv.entrepreneurId}|AV-${y}-${pad(m)}`;
+  const t = computeTotals(lines, { exonere }), [y, m] = date.split('-').map(Number);
   const used = new Set((await db.getAll('invoices')).filter(i => i.entrepreneurId === inv.entrepreneurId).map(i => i.number));
-  let n = ((await db.get('counters', ck)) || { value: 0 }).value, number;
-  do { n++; number = formatNumber(y, m, n, 'AV'); } while (used.has(number));
-  await db.put('counters', { key: ck, value: n });
-  return db.put('invoices', { kind: 'avoir', number, date, year: y, month: m, entrepreneurId: inv.entrepreneurId, clientId: inv.clientId, entrepreneur: inv.entrepreneur, client: inv.client,
+  const number = await reserveDocumentNumber({ entrepreneurId: inv.entrepreneurId, date, series: 'AV', usedNumbers: [...used] });
+  const issuedAt = new Date().toISOString();
+  const av = await db.put('invoices', { kind: 'avoir', number, date, year: y, month: m, entrepreneurId: inv.entrepreneurId, clientId: inv.clientId, entrepreneur: inv.entrepreneur, client: inv.client, issuedAt, auditTrail: [{ at: issuedAt, action: 'Création et émission', detail: `Avoir ${number} créé pour ${inv.number}` }],
     lines: t.lines, exonere: !!exonere, totalHT: t.totalHT, tva: t.tva, totalTVA: t.totalTVA, totalTTC: t.totalTTC, montant: -t.totalTTC, avoirDe: inv.id, avoirDeNumero: inv.number, avoirDeDate: inv.date,
     conditions: motif, legal: exonere ? (inv.legal || await getLegal()) : '', city: await getCity(), logoId: inv.logoId || 'ae', model: inv.model });
+  await db.put('invoices', { ...inv, auditTrail: [...(inv.auditTrail || []), { at: issuedAt, action: 'Avoir émis', detail: `Avoir ${number} lié à cette facture — ${motif}` }] });
+  return av;
 }
 
 export async function openAvoir(invId, onDone) {
@@ -82,6 +84,8 @@ export async function openAvoir(invId, onDone) {
 
 // ---------------- Modification d'une facture simple (groupe) ----------------
 export async function editSimple(invId, onDone) {
+  toast('Modification directe désactivée pour une facture émise. Créez un avoir puis une nouvelle facture.', true);
+  return;
   const all = await db.getAll('invoices'), inv = all.find(i => i.id === invId), clients = (await db.getAll('clients')).sort((a, b) => a.nom.localeCompare(b.nom));
   const v = await formModal(`Modifier la facture ${inv.number}`, [
     { k: 'date', label: 'Date de facture', type: 'date', req: true }, { k: 'clientId', label: 'Client', options: clients.map(c => ({ v: c.id, l: c.nom })) },

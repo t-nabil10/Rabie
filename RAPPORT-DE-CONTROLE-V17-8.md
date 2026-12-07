@@ -22,3 +22,22 @@
 - Déploiement et exécution de la fonction `delete-account`.
 - Synchronisation sur deux appareils réels, PWA sur iPhone, validation d'un paiement de bout en bout.
 - Aucune validation juridique ou fiscale n'est prétendue : modèles de factures, CGV, confidentialité, CNDP à faire valider par des professionnels.
+
+
+## Contrôles complémentaires v17.8.3
+- Ajout des champs RC et TP/Patente dans les fiches entreprises et le modèle CSV.
+- Inclusion des nouvelles mentions dans les instantanés des factures et dans les PDF ; les coordonnées historiques déjà émises ne sont pas réécrites.
+- Horodatage d'émission et journal des opérations sur les nouvelles factures, avoirs, paiements et statuts d'envoi.
+- Suppression et modification directe des factures/avoirs émis désactivées ; correction par avoir puis nouvelle facture.
+- Vérification syntaxique Node.js exécutée sur tous les fichiers JavaScript de l'archive : réussite.
+- Aucun test réel de navigateur/Supabase ni validation juridique externe n'a été réalisé dans cette session.
+
+
+## Contrôle complémentaire v17.8.4 — numérotation centrale
+
+- Ajout de `js/numbering.js` : réservation authentifiée via RPC Supabase.
+- Les séries F, FC, AV et BL passent toutes par la réservation centrale.
+- Migration SQL avec reprise des compteurs synchronisés existants.
+- Réservation atomique par compte, entreprise, série et mois ; aucun numéro réservé n'est réattribué.
+- Contrôle syntaxique Node.js effectué sur les modules modifiés.
+- La migration doit être exécutée sur le projet Supabase avant le déploiement du frontend. Aucun test d'intégration en direct sur le projet Supabase n'a été effectué.

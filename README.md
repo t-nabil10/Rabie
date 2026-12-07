@@ -1,4 +1,15 @@
 
+## Version 17.8.4 — Mentions légales et conservation des factures
+
+- Ajout des champs **Registre de commerce (RC)** et **Taxe professionnelle (TP / Patente)** dans les fiches entreprises et les modèles CSV.
+- Les nouvelles factures commerciales affichent ICE, IF, RC et TP de l'émetteur ; l'adresse et l'ICE du client sont affichés dans le bloc « Facturé à ».
+- Les nouvelles pièces enregistrent une date/heure d'émission et une première entrée d'historique. Les paiements, avoirs et changements de statut d'envoi sont ajoutés à l'historique consultable depuis le détail du document.
+- Une facture ou un avoir émis ne peut plus être modifié ou supprimé depuis l'historique. Pour corriger une facture, créez un avoir (partiel ou total), puis une nouvelle facture correcte. Les numéros attribués ne sont pas réutilisés : les compteurs restent conservés.
+- Les factures existantes gardent volontairement les coordonnées qui figuraient au moment de leur création ; les nouvelles mentions RC/TP s'appliquent aux nouvelles factures.
+
+**Limite à connaître :** la numérotation séquentielle existante protège contre la réutilisation locale d'un numéro après suppression. Elle ne constitue pas encore une réservation atomique centralisée si deux appareils créent simultanément une facture hors ligne. Évitez les créations simultanées hors ligne sur plusieurs appareils ; une réservation serveur atomique sera une étape technique distincte.
+
+
 ## v17.7 — correction du stock et cohérence de version
 - Suppression d’un article autorisée lorsque son stock net est nul (même si des mouvements historiques existent).
 - Numéro de version de l’application et cache du service worker alignés sur v17.7 pour forcer le chargement des fichiers mis à jour.
