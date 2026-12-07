@@ -11,6 +11,9 @@ import { toCSV, download } from './csv.js';
 
 const nm = nmOf;
 const low = s => String(s ?? '').toLowerCase();
+const dateText = v => String(v || '').slice(0, 10);
+const createdDate = i => dateText(i?.createdAt || i?.date) || '—';
+const sentDate = i => dateText(i?.envoyee?.at) || 'date inconnue';
 
 function confirmTyped(message, word) {
   return new Promise(res => {
@@ -26,7 +29,7 @@ const askRestockBulk = n => new Promise(res => {
 
 export async function renderHistory(root) {
   let all = [], f = {}, page = 1; const pageSize = 20, sel = new Set();
-  const load = async () => { all = (await db.getAll('invoices')).filter(i => i.kind !== 'devis').sort((a, b) => b.createdAt.localeCompare(a.createdAt)); for (const id of [...sel]) if (!all.some(i => i.id === id)) sel.delete(id); };
+  const load = async () => { all = (await db.getAll('invoices')).filter(i => i.kind !== 'devis').sort((a, b) => createdDate(b).localeCompare(createdDate(a))); for (const id of [...sel]) if (!all.some(i => i.id === id)) sel.delete(id); };
   await load();
   root.innerHTML = `<div class="filters">
     <select id="fe" aria-label="Entreprise"></select><input id="fei" placeholder="ICE entreprise">
@@ -59,7 +62,7 @@ export async function renderHistory(root) {
     $('count').textContent = `${rows.length} document(s) · Reste à encaisser sur la sélection : ${fmtMAD(reste)} MAD`;
     $('list').innerHTML = rows.length ? `<table class="nw" style="min-width:1620px"><thead><tr><th><input type="checkbox" id="selall" aria-label="Tout sélectionner"></th><th>N°</th><th>Entreprise</th><th>ICE entreprise</th><th>Client</th><th>ICE client</th><th>Mois</th><th>Année</th><th style="text-align:right">Montant</th><th style="text-align:right">Reste</th><th>Statut</th><th>Envoi</th><th>Créée le</th><th></th></tr></thead><tbody>` +
       visible.map(i => { const s = st(i), [lb, cl] = STATUS_LABELS[s];
-        return `<tr><td><input type="checkbox" data-sel="${i.id}" ${sel.has(i.id) ? 'checked' : ''} aria-label="Sélectionner ${esc(i.number)}"></td><td>${esc(i.number)}</td><td>${esc(nm(i))}</td><td>${esc(i.entrepreneur.ice)}</td><td>${esc(i.client.nom)}</td><td>${esc(i.client.ice)}</td><td>${MONTHS[i.month - 1]}</td><td>${i.year}</td><td style="text-align:right" class="${i.kind === 'avoir' ? 'warn' : ''}">${fmtMAD(i.montant)}</td><td style="text-align:right">${i.kind === 'avoir' ? '—' : fmtMAD(solde(i, all).reste)}</td><td class="${cl}">${lb}</td><td>${i.envoyee ? `<span class="ok" title="${esc(i.envoyee.via || '')}">Envoyée ${fmtDate(i.envoyee.at.slice(0, 10))}</span>` : '<span style="color:var(--muted)">À envoyer</span>'}</td><td>${fmtDate(i.createdAt.slice(0, 10))}</td>
+        return `<tr><td><input type="checkbox" data-sel="${i.id}" ${sel.has(i.id) ? 'checked' : ''} aria-label="Sélectionner ${esc(i.number)}"></td><td>${esc(i.number)}</td><td>${esc(nm(i))}</td><td>${esc(i.entrepreneur.ice)}</td><td>${esc(i.client.nom)}</td><td>${esc(i.client.ice)}</td><td>${MONTHS[i.month - 1]}</td><td>${i.year}</td><td style="text-align:right" class="${i.kind === 'avoir' ? 'warn' : ''}">${fmtMAD(i.montant)}</td><td style="text-align:right">${i.kind === 'avoir' ? '—' : fmtMAD(solde(i, all).reste)}</td><td class="${cl}">${lb}</td><td>${i.envoyee ? `<span class="ok" title="${esc(i.envoyee.via || '')}">Envoyée ${fmtDate(dateText(i.envoyee.at) || '—')}</span>` : '<span style="color:var(--muted)">À envoyer</span>'}</td><td>${fmtDate(createdDate(i))}</td>
         <td class="act"><button class="btn s" data-v="${i.id}">Consulter</button> <button class="btn s" data-share="${i.id}">Partager</button> ${i.kind === 'avoir' ? '' : `<button class="btn s" data-pay="${i.id}">Paiements</button> `}<button class="btn s" data-more="${i.id}">Plus ▾</button></td></tr>`; }).join('') + '</tbody></table>'
       : `<div class="empty">${all.length ? 'Aucun document ne correspond aux filtres.' : 'Aucune facture générée pour le moment.'}</div>`;
     if (rows.length) $('list').insertAdjacentHTML('beforeend', `<div class="bar" style="justify-content:center;align-items:center"><button class="btn s" id="hist-prev" ${page <= 1 ? 'disabled' : ''}>Précédent</button><span style="color:var(--muted)">Page ${page} / ${pages} · ${rows.length} documents · ${pageSize} par page</span><button class="btn s" id="hist-next" ${page >= pages ? 'disabled' : ''}>Suivant</button></div>`);
@@ -139,7 +142,7 @@ export async function renderHistory(root) {
     if (b.dataset.v) showPdf([inv], `${inv.number}.pdf`, { onSent: reload }); if (b.dataset.share) shareDirect(inv, { onSent: reload }); if (b.dataset.pay) openPayments(inv.id, reload); if (b.dataset.more) more(inv);
   };
   $('csv').onclick = () => {
-    const rows = scope().map(i => ({ number: i.number, ent: nm(i), ei: i.entrepreneur.ice, cl: i.client.nom, ci: i.client.ice, mois: MONTHS[i.month - 1], an: i.year, montant: Number(i.montant).toFixed(2), reste: i.kind === 'avoir' ? '' : solde(i, all).reste.toFixed(2), statut: STATUS_LABELS[st(i)][0], env: i.envoyee ? `Envoyée ${i.envoyee.at.slice(0, 10)}` : 'À envoyer', ech: i.echeance || '', cree: i.createdAt.slice(0, 10) }));
+    const rows = scope().map(i => ({ number: i.number, ent: nm(i), ei: i.entrepreneur.ice, cl: i.client.nom, ci: i.client.ice, mois: MONTHS[i.month - 1], an: i.year, montant: Number(i.montant).toFixed(2), reste: i.kind === 'avoir' ? '' : solde(i, all).reste.toFixed(2), statut: STATUS_LABELS[st(i)][0], env: i.envoyee ? `Envoyée ${dateText(i.envoyee.at) || 'date inconnue'}` : 'À envoyer', ech: i.echeance || '', cree: createdDate(i) }));
     if (!rows.length) return toast('Rien à exporter.', true);
     download('historique-factures.csv', toCSV(rows, [['number', 'Numéro'], ['ent', 'Entreprise'], ['ei', 'ICE entreprise'], ['cl', 'Client'], ['ci', 'ICE client'], ['mois', 'Mois'], ['an', 'Année'], ['montant', 'Montant MAD'], ['reste', 'Reste à payer'], ['statut', 'Statut'], ['env', 'Envoi'], ['ech', 'Échéance'], ['cree', 'Date de création']].map(([key, label]) => ({ key, label }))));
   };
