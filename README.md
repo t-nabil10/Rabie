@@ -30,3 +30,8 @@ Ajout de la saisie indépendante des charges (loyer, téléphone et autres dépe
 - Le formulaire Nouvelle charge permet maintenant de sélectionner un fournisseur déjà enregistré et de lier la charge à sa fiche via supplierId.
 - Le bénéficiaire libre reste disponible pour les dépenses sans fournisseur enregistré.
 - La section Aide explique la liaison et la conservation des fiches fournisseurs utilisées.
+
+
+## Travaux de fin d’exercice (v17.16.0)
+
+Le Journal des écritures permet de préparer des écritures OD brouillon pour l’inventaire/variation des stocks, amortissements, provisions, CCA, PCA, FNP, FAE et autres régularisations. Les montants et comptes doivent être établis à partir des justificatifs et validés par le comptable. Cette version ne ferme pas définitivement l’exercice et ne reporte pas automatiquement les soldes. Voir la section Aide dans l’application.

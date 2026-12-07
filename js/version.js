@@ -1,1 +1,1 @@
-export const APP_VERSION = '17.15.0-gestion-tva';
+export const APP_VERSION = '17.16.0-travaux-fin-exercice';

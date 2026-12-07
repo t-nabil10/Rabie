@@ -144,6 +144,26 @@ export async function renderLedger(root, invoices, companies) {
       <details style="margin-top:12px"><summary><b>Configurer les taux TVA proposés à la saisie</b></summary><p style="font-size:12px;color:var(--muted)">Saisissez les taux séparés par des virgules (ex. 0, 7, 10, 14, 20). Cette liste sera utilisée pour les prochaines saisies d’articles/factures, achats et charges ; les anciennes pièces conservent leurs taux.</p><div class="bar"><input id="vat-rates" aria-label="Taux TVA" style="max-width:260px"><button class="btn" id="vat-rates-save">Enregistrer les taux</button></div></details>
       <p style="font-size:12px;color:var(--muted);margin-bottom:0">Le solde affiché = TVA collectée − TVA déductible. Un solde positif indique une TVA nette à payer ; un solde négatif indique un crédit théorique. La déductibilité dépend des justificatifs et règles fiscales applicables : vérifiez avec votre comptable avant déclaration.</p>
     </details>
+    <details open style="margin-top:18px" id="year-end-work">
+      <summary><b>Travaux de fin d’exercice — inventaire et régularisations</b></summary>
+      <p style="font-size:13px;color:var(--muted)">Préparez les écritures d’inventaire en brouillon : variation de stock, amortissements, provisions, charges constatées d’avance, produits constatés d’avance, factures non parvenues et factures à établir. Chaque écriture est équilibrée automatiquement (débit = crédit), reste modifiable uniquement avant validation et est conservée dans le journal. Les comptes proposés doivent être définis et vérifiés selon le PCGE de votre entreprise.</p>
+      <div class="filters" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-top:12px">
+        <div><label for="ye-year">Exercice</label><input id="ye-year" type="number" min="2000" max="2100" step="1"></div>
+        <div><label for="ye-company">Entreprise</label><select id="ye-company"><option value="">Toutes les entreprises</option>${companies.map(c=>`<option value="${esc(c.id)}">${esc(`${c.nom||''} ${c.prenom||''}`.trim())}</option>`).join('')}</select></div>
+        <div><label for="ye-type">Nature de l’opération</label><select id="ye-type"><option value="stock">Inventaire / variation des stocks</option><option value="depreciation">Amortissements</option><option value="provision">Provisions pour risques / dépréciation</option><option value="cca">Charges constatées d’avance (CCA)</option><option value="pca">Produits constatés d’avance (PCA)</option><option value="fnp">Factures non parvenues (FNP)</option><option value="fae">Factures à établir (FAE)</option><option value="regularisation">Autre régularisation / correction</option></select></div>
+        <div><label for="ye-date">Date de l’écriture</label><input id="ye-date" type="date" required></div>
+        <div><label for="ye-reference">Référence / justificatif</label><input id="ye-reference" maxlength="80" placeholder="Inventaire, facture, calcul…"></div>
+      </div>
+      <div class="fg" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-top:10px">
+        <div><label for="ye-description">Libellé détaillé</label><input id="ye-description" maxlength="220" placeholder="Ex. Dotation amortissement matériel" required></div>
+        <div><label for="ye-debit">Compte à débiter</label><select id="ye-debit"><option value="">— Choisir un compte —</option></select></div>
+        <div><label for="ye-credit">Compte à créditer</label><select id="ye-credit"><option value="">— Choisir un compte —</option></select></div>
+        <div><label for="ye-amount">Montant (DH)</label><input id="ye-amount" type="number" min="0.01" step="0.01" placeholder="0,00" required></div>
+      </div>
+      <div class="bar" style="margin-top:10px"><button class="btn p" id="ye-add">Créer l’écriture brouillon</button><span style="font-size:12px;color:var(--muted)">Une écriture par paire de comptes ; créez plusieurs écritures si l’opération comporte plusieurs comptes.</span></div>
+      <div id="ye-summary"></div><div id="ye-table"></div>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:0">Cette étape ne ferme pas définitivement l’exercice, ne reporte pas automatiquement les soldes et ne remplace pas les justificatifs d’inventaire. La clôture et la réouverture seront une étape séparée après contrôle des écritures.</p>
+    </details>
     <details open style="margin-top:18px" id="financial-statements">
       <summary><b>Bilan comptable + CPC — états financiers</b></summary>
       <p style="font-size:13px;color:var(--muted)">Rapports calculés à partir des écritures comptables sélectionnées. Par défaut, seules les écritures validées sont prises en compte. Ces états sont simplifiés et doivent être complétés (inventaire, amortissements, provisions, régularisations et à-nouveaux) puis vérifiés par votre comptable avant usage officiel.</p>
@@ -185,6 +205,31 @@ export async function renderLedger(root, invoices, companies) {
   }
   for (const item of chart) if (!glAccounts.has(String(item[2]))) glAccounts.set(String(item[2]), item[3]);
   glAccount.insertAdjacentHTML('beforeend', [...glAccounts.entries()].sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true})).map(([code,title])=>`<option value="${esc(code)}">${esc(code)} — ${esc(title)}</option>`).join(''));
+  const yearEndAccountOptions=[...glAccounts.entries()].sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true})).map(([code,title])=>`<option value="${esc(code)}">${esc(code)} — ${esc(title)}</option>`).join('');
+  ['ye-debit','ye-credit'].forEach(id=>$ (id).insertAdjacentHTML('beforeend',yearEndAccountOptions));
+  const yeToday=todayISO(); $('ye-year').value=yeToday.slice(0,4); $('ye-date').value=`${yeToday.slice(0,4)}-12-31`;
+  const yeTypes={stock:'Inventaire / variation des stocks',depreciation:'Amortissements',provision:'Provisions',cca:'Charges constatées d’avance (CCA)',pca:'Produits constatés d’avance (PCA)',fnp:'Factures non parvenues (FNP)',fae:'Factures à établir (FAE)',regularisation:'Autre régularisation / correction'};
+  const drawYearEnd=()=>{
+    const year=String($('ye-year').value||''),companyId=$('ye-company').value;
+    const list=existing.filter(e=>e.yearEnd&&String(e.date||'').startsWith(year)&&(!companyId||e.companyId===companyId)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    const total=list.reduce((a,e)=>a+Number(e.debit||0),0);
+    $('ye-summary').innerHTML=`<div class="stats"><div class="stat"><b>${list.length}</b><span>Écritures de fin d’exercice</span></div><div class="stat"><b>${list.filter(e=>e.status==='brouillon').length}</b><span>Brouillons à contrôler</span></div><div class="stat"><b>${list.filter(e=>e.status==='validée').length}</b><span>Écritures validées</span></div><div class="stat"><b>${fmtMAD(total)} DH</b><span>Total des débits (mouvements)</span></div></div>`;
+    $('ye-table').innerHTML=list.length?`<div class="tw"><table style="min-width:850px"><thead><tr><th>Date</th><th>Nature</th><th>Libellé / justificatif</th><th>Comptes</th><th style="text-align:right">Montant</th><th>Statut</th></tr></thead><tbody>${list.map(e=>`<tr><td>${esc(e.date)}</td><td>${esc(yeTypes[e.adjustmentType]||'Régularisation')}</td><td>${esc(e.description)}<br><small>${esc(e.reference||'')}</small></td><td>${esc(e.lines?.[0]?.account||'')} → ${esc(e.lines?.[1]?.account||'')}</td><td style="text-align:right">${fmtMAD(e.debit)} DH</td><td>${e.status==='validée'?'<b>Validée</b>':'Brouillon <button class="btn s d" data-ye-delete="'+esc(e.id)+'">Supprimer</button>'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">Aucune écriture de fin d’exercice pour cet exercice et cette entreprise.</p>';
+  };
+  $('ye-year').addEventListener('change',()=>{if(/^\d{4}$/.test($('ye-year').value))$('ye-date').value=`${$('ye-year').value}-12-31`;drawYearEnd();}); $('ye-company').addEventListener('change',drawYearEnd);
+  $('ye-add').onclick=async()=>{
+    const year=String($('ye-year').value||''),date=$('ye-date').value,description=$('ye-description').value.trim(),reference=$('ye-reference').value.trim(),debitAccount=$('ye-debit').value,creditAccount=$('ye-credit').value,amount=round($('ye-amount').value),type=$('ye-type').value,companyId=$('ye-company').value;
+    if(!/^\d{4}$/.test(year)||Number(year)<2000||Number(year)>2100)return toast('Saisissez un exercice valide.',true);
+    if(!date||!date.startsWith(year))return toast('La date de l’écriture doit appartenir à l’exercice sélectionné.',true);
+    if(!description||!debitAccount||!creditAccount||debitAccount===creditAccount||!(amount>0))return toast('Complétez le libellé, deux comptes différents et un montant positif.',true);
+    const company=companies.find(c=>c.id===companyId);
+    const lines=[{account:debitAccount,label:glAccounts.get(debitAccount)||label(debitAccount)||'Compte',debit:amount,credit:0},{account:creditAccount,label:glAccounts.get(creditAccount)||label(creditAccount)||'Compte',debit:0,credit:amount}];
+    const stamp=new Date().toISOString(),id=`yearend-${Date.now()}-${Math.random().toString(36).slice(2,8)}`;
+    existing.push({id,sourceId:id,sourceNumber:reference,date,journal:'OD',description:`${yeTypes[type]} — ${description}`,reference,companyId,company:`${company?.nom||''} ${company?.prenom||''}`.trim(),status:'brouillon',yearEnd:true,adjustmentType:type,lines,debit:amount,credit:amount,createdAt:stamp,updatedAt:stamp});
+    await setSetting('accounting_entries',existing);draw();drawFinancialStatements();drawGeneralBalance();drawYearEnd();$('ye-description').value='';$('ye-reference').value='';$('ye-amount').value='';toast('Écriture créée en brouillon. Vérifiez le justificatif et les comptes avant validation.');
+  };
+  $('ye-table').addEventListener('click',async e=>{const b=e.target.closest('[data-ye-delete]');if(!b)return;const item=existing.find(x=>x.id===b.dataset.yeDelete);if(!item||!item.yearEnd||item.status!=='brouillon')return toast('Seules les écritures brouillon peuvent être supprimées.',true);if(!confirm('Supprimer cette écriture brouillon de fin d’exercice ?'))return;const idx=existing.findIndex(x=>x.id===item.id);if(idx>=0)existing.splice(idx,1);await setSetting('accounting_entries',existing);draw();drawFinancialStatements();drawGeneralBalance();drawYearEnd();toast('Brouillon supprimé.');});
+  drawYearEnd();
   let glExportRows = [];
   let balanceRows = [], balanceTotals = null;
   const balanceToday = todayISO(); $('bg-from').value = `${balanceToday.slice(0,4)}-01-01`; $('bg-to').value = balanceToday;
