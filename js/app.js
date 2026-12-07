@@ -60,6 +60,23 @@ nav.innerHTML = NAV_GROUPS.map((g, i) => {
   return `<details class="nav-group"><summary>${g.label}<span class="nav-caret">⌄</span></summary><div class="nav-menu">${links}</div></details>`;
 }).join('');
 
+// Un seul menu déroulant ouvert à la fois sur la navigation supérieure.
+nav.addEventListener('click', e => {
+  const summary = e.target.closest('.nav-group > summary');
+  if (summary) {
+    const current = summary.parentElement;
+    nav.querySelectorAll('.nav-group[open]').forEach(group => { if (group !== current) group.open = false; });
+  } else if (e.target.closest('.nav-menu a, .nav-single')) {
+    nav.querySelectorAll('.nav-group').forEach(group => { group.open = false; });
+  }
+});
+document.addEventListener('click', e => {
+  if (!nav.contains(e.target)) nav.querySelectorAll('.nav-group').forEach(group => { group.open = false; });
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') nav.querySelectorAll('.nav-group').forEach(group => { group.open = false; });
+});
+
 // ---- Navigation mobile : barre du bas + feuille « Plus » ----
 const ICONS = {
   grid: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
@@ -108,7 +125,7 @@ async function route() {
   nav.querySelectorAll('.nav-group').forEach(group => {
     const active = !!group.querySelector('a.on');
     group.classList.toggle('active', active);
-    if (active) group.open = false;
+    group.open = false;
   });
   side.classList.remove('open'); setSheet(false);
   document.querySelectorAll('#bottom [data-k], #sheet [data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === k));

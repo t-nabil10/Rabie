@@ -1,1 +1,1 @@
-export const APP_VERSION = '17.12.6-navigation-superieure';
+export const APP_VERSION = '17.12.7-correctifs-navigation-reglements';
