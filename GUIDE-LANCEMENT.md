@@ -1,4 +1,4 @@
-# Guide de lancement — Facturation v17.8
+# Guide de lancement — Facturation v17.8.2
 
 À suivre **dans l'ordre**, avant d'encaisser des clients. Chaque étape a un moyen de vérification.
 
@@ -20,11 +20,12 @@ Exécuter **dans cet ordre**, chaque script affiche un contrôle en dernière li
 | 5 | `v17-3-trial-readonly.sql` | essai à quotas, lecture seule après l'essai, prix 99 / 999 DH |
 | 6 | `v17-4-parametres-et-suppression-compte.sql` | paramètres administrables, durées, suppression de compte |
 | 7 | `v17-5-gestion-suspension-abonnements.sql` | suspension / réactivation d'un abonnement |
+| 8 | `v17-8-2-admin-clients-support.sql` | liste de tous les comptes (essai inclus) + accès sécurisé à leurs e-mails et états |
 
 Puis, **une seule fois**, vous déclarer administrateur :
 `insert into public.app_admins(user_id) select id from auth.users where email = 'VOTRE_EMAIL';`
 
-Remplir **Table Editor > app_payment_settings** : titulaire, banque, RIB/IBAN, instructions de virement et support (`support_whatsapp` au format `2126XXXXXXXX`, `support_email`, `support_hours`).
+Les coordonnées bancaires et les coordonnées du support (WhatsApp au format `2126XXXXXXXX`, e-mail et horaires) se règlent désormais directement depuis **Administration > Coordonnées de paiement et support**. Enregistrer le formulaire. Il n'est plus nécessaire de modifier `app_payment_settings` manuellement.
 
 ## 3. Fonction de suppression de compte
 ```bash
