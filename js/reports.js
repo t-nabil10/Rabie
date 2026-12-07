@@ -6,7 +6,7 @@ import { sortDocs, groupByEntreprise, entrepriseFile, pdfBytes, saveZip } from '
 import { openRelances } from './relances.js';
 import { toCSV, download } from './csv.js';
 
-const KIND = i => i.kind === 'avoir' ? 'Avoir' : i.kind === 'commerciale' ? 'Facture commerciale' : 'Facture';
+const KIND = i => i.kind === 'avoir' ? 'Avoir' : i.kind === 'commerciale' ? 'Facture commerciale' : i.kind === 'acompte' ? 'Facture d’acompte (hors CA)' : 'Facture';
 const prevMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 const cols = a => a.map(([key, label]) => ({ key, label }));
 

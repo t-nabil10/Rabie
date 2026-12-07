@@ -110,3 +110,13 @@ H=(-H "apikey: $KEY" -H "Authorization: Bearer $TOKEN" -H "Content-Type: applica
 6. Avant la mise en production, connecter et synchroniser tous les appareils existants afin que leurs compteurs historiques soient remontés. Ne pas créer de documents hors ligne pendant le basculement.
 
 La fonction SQL réserve le numéro dans une transaction atomique, isolée par compte utilisateur, entreprise, série et mois. La clé publique de l'application ne peut pas lire ni modifier directement la table des séquences ; seul l'appel RPC authentifié est autorisé.
+
+
+## Mise à jour v17.8.5 — Devis et acomptes
+
+1. Dans Supabase > SQL Editor, exécuter une seule fois `v17-8-5-devis-acomptes.sql` après la migration de numérotation centrale v17.8.4. Cette migration étend les séries autorisées aux préfixes `DV` et `AC` sans supprimer les compteurs existants.
+2. Publier le contenu du ZIP v17.8.5 sur GitHub Pages en remplaçant les fichiers de l'application. Ne pas supprimer ni réinitialiser les données IndexedDB ou les tables Supabase.
+3. Recharger l'application et vérifier dans Aide que la section « Devis et acomptes » apparaît.
+4. Effectuer un test avec une entreprise et un client de test : créer un devis, émettre un acompte, convertir le devis en facture et vérifier le PDF ainsi que le solde.
+
+Les séries DV et AC sont réservées auprès de Supabase : une connexion Internet est donc requise pour créer ces documents. Les devis et factures d'acompte sont stockés dans le même espace synchronisé que les factures. Les devis et pièces d'acompte ne sont pas ajoutés une seconde fois au chiffre d'affaires des rapports ; la facture finale porte le montant de vente complet et les acomptes sont repris comme paiements. Faire valider le traitement comptable et fiscal final par votre comptable avant utilisation réelle.

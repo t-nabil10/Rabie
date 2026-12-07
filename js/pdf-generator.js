@@ -117,9 +117,9 @@ const NAVY = [0.043, 0.145, 0.271], GOLD = [0.78, 0.635, 0.29], SOFT = [0.91, 0.
 const TEAL = [0.02, 0.39, 0.43], TEAL_SOFT = [0.925, 0.962, 0.962], TEAL_LINE = [0.8, 0.88, 0.88], AMBER = [0.96, 0.72, 0.30];
 const INK = [0.12, 0.13, 0.15], GREYT = [0.42, 0.44, 0.48], GREYL = [0.8, 0.81, 0.83];
 
-const docTitle = v => v.kind === 'bl' ? 'BON DE LIVRAISON' : v.kind === 'avoir' ? 'AVOIR' : 'FACTURE';
+const docTitle = v => v.kind === 'bl' ? 'BON DE LIVRAISON' : v.kind === 'avoir' ? 'AVOIR' : v.kind === 'devis' ? 'DEVIS' : v.kind === 'acompte' ? 'FACTURE D’ACOMPTE' : 'FACTURE';
 const fullName = e => `${e.nom} ${e.prenom || ''}`.trim();
-const roleLabel = v => v.kind === 'bl' ? '' : ((v.kind === 'commerciale' || v.kind === 'avoir') && !v.exonere ? 'Entreprise' : 'Auto-entrepreneur');
+const roleLabel = v => v.kind === 'bl' ? '' : ((['commerciale','avoir','devis','acompte'].includes(v.kind)) && !v.exonere ? 'Entreprise' : 'Auto-entrepreneur');
 const sellerLines = e => [e.adresse, e.cin && `CNIE : ${e.cin}`, e.telephone && `Tél : ${e.telephone}`, e.email, e.identifiantFiscal && `IF : ${e.identifiantFiscal}`, e.registreCommerce && `RC : ${e.registreCommerce}`, e.taxeProfessionnelle && `TP : ${e.taxeProfessionnelle}`].filter(Boolean);
 const buyerLines = c => [c.adresse, c.ice && `ICE : ${c.ice}`].filter(Boolean);
 const footInfo = (e, name, lab) => [(lab ? `${lab} : ${name}` : name), e.cin && `CNIE: ${e.cin}`, e.telephone && `Tél: ${e.telephone}`, e.ice && `ICE: ${e.ice}`, e.identifiantFiscal && `IF: ${e.identifiantFiscal}`, e.registreCommerce && `RC: ${e.registreCommerce}`, e.taxeProfessionnelle && `TP: ${e.taxeProfessionnelle}`].filter(Boolean).join(' | ');
@@ -371,6 +371,8 @@ function pageCommerciale(d, v) {
   const X = exo ? { q: 345, p: 450, t: 541 } : { q: 305, p: 392, v: 428, t: 541 }; let n = 1, y;
   const more = () => { d.add(); n++; T.slim(d, v, n); T.footer(d, e, name, lab); };
   if (v.kind === 'avoir') d.text(40, 280, `Avoir relatif à la facture N° ${v.avoirDeNumero} du ${fmtDate(v.avoirDeDate)}`, { size: 9.5, bold: true, color: T.accent });
+  if (v.kind === 'devis') d.text(40, 280, `Devis valable jusqu’au : ${v.validUntil ? fmtDate(v.validUntil) : 'non précisé'}`, { size: 9.5, bold: true, color: T.accent });
+  if (v.kind === 'acompte') d.text(40, 280, `Acompte de ${Number(v.depositPercent || 0).toFixed(2)} % sur le devis N° ${v.devisNumero || ''}`, { size: 9.5, bold: true, color: T.accent });
   y = T.head(d, 290, X, exo);
   v.lines.forEach((l, i) => {
     const ls = d.wrap(l.designation, exo ? 240 : 215, 9.5), h = ls.length * 13 + 10;
@@ -389,10 +391,11 @@ function pageCommerciale(d, v) {
   d.text(335, ty, exo ? 'Total (HT = TTC)' : 'Total HT', { size: 9.5, color: TXT }); d.text(555, ty, `${fmtPlain(v.totalHT)} MAD`, { size: 9.5, bold: true, align: 'r', color: TXT });
   if (exo) { ty += 14; d.text(335, ty, 'TVA : exonération (Art. 91 CGI)', { size: 8.5, italic: true, color: T.label }); }
   else v.tva.forEach(t => { ty += 14; d.text(335, ty, `TVA ${t.rate}% (base ${fmtPlain(t.base)})`, { size: 9.5, color: TXT }); d.text(555, ty, `${fmtPlain(t.amount)} MAD`, { size: 9.5, align: 'r', color: TXT }); });
-  ty += 10; T.total(d, ty, v.kind === 'avoir' ? "TOTAL DE L'AVOIR" : (exo ? 'TOTAL À PAYER' : 'TOTAL TTC'), `${fmtPlain(v.totalTTC)} MAD`);
-  let ly = y + 24; d.text(40, ly, v.kind === 'avoir' ? 'Arrêté le présent avoir à la somme de' : 'Arrêtée la présente facture à la somme de', { size: 8.5, color: T.label });
+  ty += 10; T.total(d, ty, v.kind === 'avoir' ? "TOTAL DE L'AVOIR" : v.kind === 'devis' ? 'TOTAL DU DEVIS' : v.kind === 'acompte' ? 'TOTAL DE L’ACOMPTE' : (exo ? 'TOTAL À PAYER' : 'TOTAL TTC'), `${fmtPlain(v.totalTTC)} MAD`);
+  if (v.acompteDocs?.length) { ty += 28; const dep = v.acompteDocs.reduce((s,a)=>s+Number(a.montant||0),0); d.text(335, ty, 'Acomptes déjà facturés', { size: 9.5, bold: true, color: T.accent }); d.text(555, ty, `- ${fmtPlain(dep)} MAD`, { size: 9.5, bold: true, align: 'r', color: T.accent }); ty += 18; d.text(335, ty, 'NET À ENCAISSER', { size: 10, bold: true, color: T.accent }); d.text(555, ty, `${fmtPlain(Math.max(0,Number(v.totalTTC)-dep))} MAD`, { size: 11, bold: true, align: 'r', color: T.accent }); }
+  let ly = y + 24; d.text(40, ly, v.kind === 'avoir' ? 'Arrêté le présent avoir à la somme de' : v.kind === 'devis' ? 'Arrêté le présent devis à la somme de' : v.kind === 'acompte' ? 'Arrêtée la présente facture d’acompte à la somme de' : 'Arrêtée la présente facture à la somme de', { size: 8.5, color: T.label });
   const wl = d.wrap(montantEnLettres(v.totalTTC), 270, 10, true); wl.forEach((t, k) => d.text(40, ly + 16 + k * 14, t, { size: 10, bold: true, italic: true, color: T.accent })); ly += 16 + wl.length * 14;
-  if (v.conditions) { ly += 14; d.text(40, ly, v.kind === 'avoir' ? 'Motif' : 'Conditions de paiement', { size: 8.5, bold: true, color: T.label }); const cl = d.wrap(v.conditions, 270, 9.5); cl.forEach((t, k) => d.text(40, ly + 14 + k * 13, t, { size: 9.5, color: TXT })); ly += 14 + cl.length * 13; }
+  if (v.conditions) { ly += 14; d.text(40, ly, v.kind === 'avoir' ? 'Motif' : v.kind === 'devis' ? 'Conditions du devis' : 'Conditions de paiement', { size: 8.5, bold: true, color: T.label }); const cl = d.wrap(v.conditions, 270, 9.5); cl.forEach((t, k) => d.text(40, ly + 14 + k * 13, t, { size: 9.5, color: TXT })); ly += 14 + cl.length * 13; }
   if (v.legal) { ly += 16; d.wrap(v.legal, 270, 8).forEach((t, k) => d.text(40, ly + k * 11, t, { size: 8, italic: true, color: T.label })); ly += 11; }
   T.sign(d, 684, name, v);
 }
@@ -420,7 +423,7 @@ function pageBL(d, v) {
 }
 
 export const MODELS = { classique: pageClassic, pro: pagePro, simple: pageSimple, modern: pageModern };
-function buildDoc(invs) { const d = new Doc(); for (const v of invs) { d.add(); (v.kind === 'bl' ? pageBL : (v.kind === 'commerciale' || v.kind === 'avoir') ? pageCommerciale : (MODELS[v.model] || pageClassic))(d, v); } return d; }
+function buildDoc(invs) { const d = new Doc(); for (const v of invs) { d.add(); (v.kind === 'bl' ? pageBL : (['commerciale','avoir','devis','acompte'].includes(v.kind)) ? pageCommerciale : (MODELS[v.model] || pageClassic))(d, v); } return d; }
 export function renderInvoices(invs) { return buildDoc(invs).build(); }
 
 // ---- Aperçu à l'écran (canvas) : même mise en page que le PDF, sans visionneuse PDF ----

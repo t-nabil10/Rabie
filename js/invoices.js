@@ -90,14 +90,14 @@ export async function shareDirect(inv, { onSent } = {}) {
 }
 
 // Facture commerciale : série « FC-AAAA-MM-001 » (compteur par entreprise et par mois de la date de facture, jamais réutilisé).
-export async function createCommercial({ e, c, date, lines, exonere, conditions, logoId, model, stockOut, echeance }) {
+export async function createCommercial({ e, c, date, lines, exonere, conditions, logoId, model, stockOut, echeance, sourceDevisId }) {
   const t = computeTotals(lines, { exonere }), [y, m] = date.split('-').map(Number), ck = `${e.id}|FC-${y}-${pad(m)}`;
   const used = new Set((await db.getAll('invoices')).filter(i => i.entrepreneurId === e.id).map(i => i.number));
   const number = await reserveDocumentNumber({ entrepreneurId: e.id, date, series: 'FC', usedNumbers: [...used] });
   const issuedAt = new Date().toISOString();
   return db.put('invoices', { kind: 'commerciale', number, date, year: y, month: m, entrepreneurId: e.id, clientId: c.id, ...parties(e, c), issuedAt, auditTrail: [{ at: issuedAt, action: 'Création et émission', detail: `Facture ${number} créée` }],
     lines: t.lines, exonere: !!exonere, totalHT: t.totalHT, tva: t.tva, totalTVA: t.totalTVA, totalTTC: t.totalTTC, montant: t.totalTTC,
-    conditions: conditions || '', logoId: logoId || 'ae', model: model || await getModel(), stockOut: !!stockOut, echeance: echeance || '', legal: exonere ? await getLegal() : '', city: await getCity() });
+    conditions: conditions || '', logoId: logoId || 'ae', model: model || await getModel(), stockOut: !!stockOut, echeance: echeance || '', sourceDevisId: sourceDevisId || '', legal: exonere ? await getLegal() : '', city: await getCity() });
 }
 
 // Modification d'une facture commerciale : le numéro reste inchangé, l'ancienne valeur est conservée dans « modifie ».

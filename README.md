@@ -252,3 +252,10 @@ Dans **Abonnement → Zone dangereuse**, l'utilisateur tape `SUPPRIMER`, puis co
 - Bouton « Supprimer mes données du cloud » retiré (droit DELETE retiré par v17-3) : suppression via « Supprimer mon compte ».
 - `GUIDE-LANCEMENT.md` réécrit et `RAPPORT-DE-CONTROLE-V17-8.md` (ce qui a été testé, ce qui reste à tester).
 
+
+
+### v17.8.5 — Devis et acomptes
+- Nouveau menu « Devis & acomptes » : création et PDF des devis, factures d'acompte et conversion en facture commerciale.
+- Séries centralisées DV et AC ; migration Supabase dédiée : `v17-8-5-devis-acomptes.sql`.
+- La conversion reprend les acomptes comme paiements et calcule le net restant à encaisser.
+- Guide détaillé dans Aide > Devis et acomptes.

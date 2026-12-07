@@ -26,7 +26,7 @@ const askRestockBulk = n => new Promise(res => {
 
 export async function renderHistory(root) {
   let all = [], f = {}, page = 1; const pageSize = 20, sel = new Set();
-  const load = async () => { all = (await db.getAll('invoices')).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); for (const id of [...sel]) if (!all.some(i => i.id === id)) sel.delete(id); };
+  const load = async () => { all = (await db.getAll('invoices')).filter(i => i.kind !== 'devis').sort((a, b) => b.createdAt.localeCompare(a.createdAt)); for (const id of [...sel]) if (!all.some(i => i.id === id)) sel.delete(id); };
   await load();
   root.innerHTML = `<div class="filters">
     <select id="fe" aria-label="Entreprise"></select><input id="fei" placeholder="ICE entreprise">
@@ -119,7 +119,7 @@ export async function renderHistory(root) {
   function more(inv) {
     const m = modal(inv.number, `<div style="display:grid;gap:8px"><button class="btn" data-a="dl">Télécharger le PDF</button><button class="btn p" data-a="sd">Partager le PDF (WhatsApp, e-mail…)</button><button class="btn" data-a="sh">Aperçu et partage</button>
       <button class="btn" data-a="${inv.envoyee ? 'un' : 'se'}">${inv.envoyee ? 'Marquer comme non envoyée' : 'Marquer comme envoyée'}</button>${['impayee', 'partielle', 'retard'].includes(st(inv)) ? '<button class="btn" data-a="rl">Relancer le client (WhatsApp / e-mail)</button>' : ''}
-      ${inv.kind === 'avoir' || inv.kind === 'bl' ? '' : '<button class="btn p" data-a="av">Créer un avoir / corriger</button>'}<div class="card"><b>Historique des opérations</b><div style="margin-top:8px;max-height:180px;overflow:auto">${[...(inv.auditTrail || []).map(x => ({ at: x.at, action: x.action, detail: x.detail || '' })), ...(inv.modifie || []).map(x => ({ at: x.at, action: 'Modification enregistrée (ancienne version)', detail: `Ancien montant : ${x.ancienTTC ?? '—'} MAD · Ancienne date : ${x.ancienneDate || '—'}` }))].sort((a,b) => String(b.at).localeCompare(String(a.at))).map(x => `<p style="margin:5px 0;font-size:12px"><b>${esc(x.action)}</b> · ${esc(x.at ? new Date(x.at).toLocaleString('fr-FR') : 'Date inconnue')}<br>${esc(x.detail || '')}</p>`).join('') || '<small>Aucun historique détaillé disponible pour ce document antérieur à cette version.</small>'}</div></div><button class="btn" data-a="x">Fermer</button></div>`);
+      ${['avoir','bl','acompte'].includes(inv.kind) ? '' : '<button class="btn p" data-a="av">Créer un avoir / corriger</button>'}<div class="card"><b>Historique des opérations</b><div style="margin-top:8px;max-height:180px;overflow:auto">${[...(inv.auditTrail || []).map(x => ({ at: x.at, action: x.action, detail: x.detail || '' })), ...(inv.modifie || []).map(x => ({ at: x.at, action: 'Modification enregistrée (ancienne version)', detail: `Ancien montant : ${x.ancienTTC ?? '—'} MAD · Ancienne date : ${x.ancienneDate || '—'}` }))].sort((a,b) => String(b.at).localeCompare(String(a.at))).map(x => `<p style="margin:5px 0;font-size:12px"><b>${esc(x.action)}</b> · ${esc(x.at ? new Date(x.at).toLocaleString('fr-FR') : 'Date inconnue')}<br>${esc(x.detail || '')}</p>`).join('') || '<small>Aucun historique détaillé disponible pour ce document antérieur à cette version.</small>'}</div></div><button class="btn" data-a="x">Fermer</button></div>`);
     m.el.addEventListener('click', async e => {
       const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; m.close();
       if (a === 'dl') downloadPdf([inv], `${inv.number}.pdf`); if (a === 'sh') showPdf([inv], `${inv.number}.pdf`, { onSent: reload });

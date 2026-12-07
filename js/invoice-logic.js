@@ -109,16 +109,16 @@ export function waNumber(tel) {
   return d;
 }
 export function shareMessage(inv) {
-  const label = inv.kind === 'avoir' ? "l'avoir" : inv.kind === 'bl' ? 'le bon de livraison' : 'la facture';
+  const label = inv.kind === 'avoir' ? "l'avoir" : inv.kind === 'bl' ? 'le bon de livraison' : inv.kind === 'devis' ? 'le devis' : inv.kind === 'acompte' ? 'la facture d’acompte' : 'la facture';
   const who = `${inv.entrepreneur.nom} ${inv.entrepreneur.prenom || ''}`.trim();
   return `Bonjour, veuillez trouver ci-joint ${label} N° ${inv.number} du ${fmtDate(inv.date)}${inv.montant !== undefined ? ` d'un montant de ${fmtPlain(Math.abs(inv.montant))} MAD` : ''}. Cordialement, ${who}.`;
 }
 export const waLink = inv => `https://wa.me/${waNumber(inv.client.telephone)}?text=${encodeURIComponent(shareMessage(inv))}`;
-export const mailLink = inv => `mailto:${inv.client.email || ''}?subject=${encodeURIComponent(`${inv.kind === 'avoir' ? 'Avoir' : inv.kind === 'bl' ? 'Bon de livraison' : 'Facture'} ${inv.number}`)}&body=${encodeURIComponent(shareMessage(inv))}`;
+export const mailLink = inv => `mailto:${inv.client.email || ''}?subject=${encodeURIComponent(`${inv.kind === 'avoir' ? 'Avoir' : inv.kind === 'bl' ? 'Bon de livraison' : inv.kind === 'devis' ? 'Devis' : inv.kind === 'acompte' ? 'Facture d’acompte' : 'Facture'} ${inv.number}`)}&body=${encodeURIComponent(shareMessage(inv))}`;
 
 // Rapports : agrège les factures (hors BL) entre deux mois « AAAA-MM » inclus. Les avoirs comptent en négatif.
 export function aggregate(all, from, to) {
-  const inv = all.filter(i => i.kind !== 'bl' && i.date.slice(0, 7) >= from && i.date.slice(0, 7) <= to), rows = [], months = {}, tvaRates = {}, clients = {};
+  const inv = all.filter(i => !['bl','devis','acompte'].includes(i.kind) && i.date.slice(0, 7) >= from && i.date.slice(0, 7) <= to), rows = [], months = {}, tvaRates = {}, clients = {};
   const tot = { n: 0, ht: 0, tva: 0, ttc: 0, paye: 0, reste: 0 };
   for (const i of inv) {
     const sg = i.kind === 'avoir' ? -1 : 1, structured = i.kind === 'commerciale' || i.kind === 'avoir';

@@ -41,3 +41,11 @@
 - Réservation atomique par compte, entreprise, série et mois ; aucun numéro réservé n'est réattribué.
 - Contrôle syntaxique Node.js effectué sur les modules modifiés.
 - La migration doit être exécutée sur le projet Supabase avant le déploiement du frontend. Aucun test d'intégration en direct sur le projet Supabase n'a été effectué.
+
+
+## Contrôles v17.8.5 — Devis et acomptes
+- Ajout d'un module Devis & acomptes sans nouveau store IndexedDB : réutilise `invoices`, donc sauvegarde, restauration et synchronisation existantes.
+- Les numéros DV et AC utilisent la réservation atomique Supabase ; migration SQL distincte requise avant publication.
+- Devis exclus de l'historique des factures et les devis/factures d'acompte exclus du chiffre d'affaires afin d'éviter le double comptage ; les acomptes sont repris comme paiements sur la facture finale.
+- Contrôle effectué : vérification syntaxique JavaScript avec `node --check` sur les modules modifiés. Aucun test E2E connecté à Supabase n'a été réalisé dans cet environnement.
+- Verrous serveur ajoutés : une conversion unique par devis et réservation atomique du cumul des acomptes (maximum 100 %) entre appareils. En cas d'interruption brutale après réservation, le verrou peut rester actif ; ne pas supprimer les lignes de verrouillage manuellement sans vérifier les pièces créées.

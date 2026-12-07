@@ -5,7 +5,7 @@ import { formatNumber, pad } from './invoice-logic.js';
 
 export async function reserveDocumentNumber({ entrepreneurId, date, series = 'F', usedNumbers = [] }) {
   if (!entrepreneurId || !/^\d{4}-\d{2}-\d{2}$/.test(String(date))) throw new Error('Entreprise ou date invalide pour la numérotation.');
-  if (!['F', 'FC', 'AV', 'BL'].includes(series)) throw new Error('Série de numérotation inconnue.');
+  if (!['F', 'FC', 'AV', 'BL', 'DV', 'AC'].includes(series)) throw new Error('Série de numérotation inconnue.');
   const [year, month] = date.split('-').map(Number);
   const key = series === 'F' ? `${entrepreneurId}|${year}-${pad(month)}` : `${entrepreneurId}|${series}-${year}-${pad(month)}`;
   let local = Number((await db.get('counters', key))?.value || 0);
