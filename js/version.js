@@ -1,1 +1,1 @@
-export const APP_VERSION = '17.12.4-liaison-fournisseur-charges';
+export const APP_VERSION = '17.12.6-navigation-superieure';

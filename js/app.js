@@ -46,7 +46,19 @@ const ROUTES = {
 };
 
 const nav = document.getElementById('nav'), view = document.getElementById('view'), side = document.getElementById('side');
-nav.innerHTML = Object.entries(ROUTES).map(([k, [t]]) => `<a href="#${k}" data-k="${k}">${t}</a>`).join('');
+const NAV_GROUPS = [
+  { label: 'Accueil', items: ['dashboard'] },
+  { label: 'Ventes', items: ['commerciale', 'devis', 'generer', 'masse', 'historique', 'bl'] },
+  { label: 'Répertoire', items: ['entrepreneurs', 'clients', 'groupes'] },
+  { label: 'Stock', items: ['stock'] },
+  { label: 'Comptabilité', items: ['comptabilite', 'rapports'] },
+  { label: 'Configuration', items: ['sauvegarde', 'abonnements', 'aide', 'parametres'] },
+];
+nav.innerHTML = NAV_GROUPS.map((g, i) => {
+  const links = g.items.map(k => `<a href="#${k}" data-k="${k}">${ROUTES[k][0]}</a>`).join('');
+  if (g.items.length === 1) { const k = g.items[0]; return `<a class="nav-single" href="#${k}" data-k="${k}">${g.label}</a>`; }
+  return `<details class="nav-group"><summary>${g.label}<span class="nav-caret">⌄</span></summary><div class="nav-menu">${links}</div></details>`;
+}).join('');
 
 // ---- Navigation mobile : barre du bas + feuille « Plus » ----
 const ICONS = {
@@ -93,6 +105,11 @@ async function route() {
   document.getElementById('page-title').textContent = title;
   document.title = `${title} — Facturation`;
   nav.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.k === k));
+  nav.querySelectorAll('.nav-group').forEach(group => {
+    const active = !!group.querySelector('a.on');
+    group.classList.toggle('active', active);
+    if (active) group.open = false;
+  });
   side.classList.remove('open'); setSheet(false);
   document.querySelectorAll('#bottom [data-k], #sheet [data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === k));
   more.classList.toggle('on', !PRIMARY.some(p => p[0] === k));

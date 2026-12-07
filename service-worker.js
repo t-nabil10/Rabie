@@ -1,5 +1,5 @@
 // Service worker : mode hors ligne. Pour publier une mise à jour, changez VERSION (les données IndexedDB ne sont pas touchées).
-const VERSION = 'v17.12.4-liaison-fournisseur-charges';
+const VERSION = 'v17.12.6-navigation-superieure';
 const CACHE = 'facturation-' + VERSION;
 const ASSETS = [
  "./",

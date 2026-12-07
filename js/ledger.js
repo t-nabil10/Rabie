@@ -105,6 +105,17 @@ export async function renderLedger(root, invoices, companies) {
     <details style="margin:12px 0" id="chart-manager"><summary><b>Gérer le plan comptable — ajouter un compte</b></summary><p style="font-size:13px;color:var(--muted)">Ajoutez les sous-comptes adaptés à votre activité. Les comptes personnalisés seront disponibles dans les achats et charges. Vérifiez leur codification dans le PCGE appliqué à votre entreprise.</p><form id="chart-form" class="fg"><div><label for="chart-code">Numéro du compte</label><input id="chart-code" inputmode="numeric" pattern="[1-7][0-9]{2,7}" maxlength="8" placeholder="Ex. 61456" required></div><div><label for="chart-title">Intitulé du compte</label><input id="chart-title" maxlength="100" placeholder="Ex. Frais Internet" required></div><div style="align-self:end"><button class="btn p">Ajouter au plan</button></div></form><div id="chart-custom-list"></div></details>
     <div class="bar"><button class="btn" id="lm-save">Enregistrer les comptes</button><button class="btn p" id="lm-export">Exporter les écritures (CSV)</button></div>
     <div id="ledger-stats"></div><div id="ledger-table"></div>
+    <details open style="margin-top:18px" id="general-ledger"><summary><b>Grand livre — consultation par compte</b></summary>
+      <p style="font-size:13px;color:var(--muted)">Consultez les mouvements d’un compte, son solde reporté avant la période et son solde progressif. Les brouillons sont inclus par défaut mais restent identifiés comme non validés.</p>
+      <div class="filters" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-top:12px">
+        <div><label for="gl-account">Compte comptable</label><select id="gl-account"><option value="">— Choisir un compte —</option></select></div>
+        <div><label for="gl-from">Du</label><input id="gl-from" type="date"></div>
+        <div><label for="gl-to">Au</label><input id="gl-to" type="date"></div>
+        <div><label for="gl-status">Écritures</label><select id="gl-status"><option value="all">Toutes (brouillons + validées)</option><option value="validée">Validées uniquement</option><option value="brouillon">Brouillons uniquement</option></select></div>
+      </div>
+      <div class="bar"><button class="btn p" id="gl-export">Exporter le grand livre (CSV)</button></div>
+      <div id="gl-summary"></div><div id="gl-table"></div>
+    </details>
     <p style="font-size:12px;color:var(--muted);margin-bottom:0">Les brouillons sont recalculés si la facture source change. Une écriture validée est conservée et ne se modifie pas automatiquement. Les paiements enregistrés sur les factures génèrent aussi un brouillon de règlement : débit caisse/banque selon le mode, crédit clients (3421). Les factures d'achat et les charges génèrent un débit du compte sélectionné et de TVA récupérable, avec crédit fournisseurs (4411). Les règlements fournisseurs débitent 4411 et créditent la trésorerie.</p></section>`);
   const zone = root.querySelector('#ledger-zone');
   const $ = id => zone.querySelector('#'+id);
@@ -125,5 +136,42 @@ export async function renderLedger(root, invoices, companies) {
   $('lm-save').onclick=async()=>{mapping.client=$('lm-client').value;mapping.sales=$('lm-sales').value;mapping.vat=$('lm-vat').value;mapping.cash=$('lm-cash').value;mapping.bank=$('lm-bank').value;mapping.cheque=$('lm-cheque').value;mapping.effect=$('lm-effect').value;await setSetting('accounting_mapping',mapping);toast('Comptes comptables enregistrés.');};
   $('ledger-table').addEventListener('click',async e=>{const b=e.target.closest('[data-post]');if(!b)return;const item=existing.find(x=>x.id===b.dataset.post);if(!item)return;if(Math.abs(round(item.debit-item.credit))>=0.01)return toast('Écriture déséquilibrée : validation impossible.',true);if(!confirm(`Valider définitivement l’écriture ${item.sourceNumber} ?`))return;item.status='validée';item.validatedAt=new Date().toISOString();item.updatedAt=item.validatedAt;await setSetting('accounting_entries',existing);toast('Écriture validée.');draw();});
   $('lm-export').onclick=()=>{if(!existing.length)return toast('Aucune écriture à exporter.',true);const rows=existing.flatMap(e=>e.lines.map(l=>({date:e.date,journal:e.journal,number:e.sourceNumber,description:e.description,account:l.account,accountLabel:l.label,debit:l.debit.toFixed(2),credit:l.credit.toFixed(2),status:e.status})));download('journal-ecritures-comptables.csv',toCSV(rows,[{key:'date',label:'Date'},{key:'journal',label:'Journal'},{key:'number',label:'Pièce'},{key:'description',label:'Libellé'},{key:'account',label:'Compte'},{key:'accountLabel',label:'Intitulé'},{key:'debit',label:'Débit'},{key:'credit',label:'Crédit'},{key:'status',label:'Statut'}]));};
+  const glAccount = $('gl-account');
+  const glAccounts = new Map();
+  for (const entry of existing) for (const line of (entry.lines || [])) {
+    const code = String(line.account || '');
+    if (code) glAccounts.set(code, line.label || label(code) || 'Compte');
+  }
+  for (const item of chart) if (!glAccounts.has(String(item[2]))) glAccounts.set(String(item[2]), item[3]);
+  glAccount.insertAdjacentHTML('beforeend', [...glAccounts.entries()].sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true})).map(([code,title])=>`<option value="${esc(code)}">${esc(code)} — ${esc(title)}</option>`).join(''));
+  let glExportRows = [];
+  const drawGeneralLedger = () => {
+    const code = glAccount.value, from = $('gl-from').value, to = $('gl-to').value, status = $('gl-status').value;
+    if (from && to && from > to) { $('gl-summary').innerHTML = '<p class="empty">La date de début doit précéder la date de fin.</p>'; $('gl-table').innerHTML=''; glExportRows=[]; return; }
+    if (!code) { $('gl-summary').innerHTML = '<p class="empty">Choisissez un compte pour afficher son grand livre.</p>'; $('gl-table').innerHTML=''; glExportRows=[]; return; }
+    const matches = existing.flatMap(entry => (entry.lines || []).filter(line => String(line.account) === code).map(line => ({entry,line})))
+      .filter(x => status === 'all' || x.entry.status === status)
+      .sort((a,b) => String(a.entry.date).localeCompare(String(b.entry.date)) || String(a.entry.createdAt||'').localeCompare(String(b.entry.createdAt||'')) || String(a.entry.id).localeCompare(String(b.entry.id)));
+    const before = matches.filter(x => from && x.entry.date < from);
+    const period = matches.filter(x => (!from || x.entry.date >= from) && (!to || x.entry.date <= to));
+    const sum = list => list.reduce((a,x)=>({debit:round(a.debit+Number(x.line.debit||0)),credit:round(a.credit+Number(x.line.credit||0))}),{debit:0,credit:0});
+    const opening = sum(before), movements = sum(period);
+    let running = round(opening.debit-opening.credit);
+    const rows = period.map(({entry,line}) => {
+      const debit=round(line.debit), credit=round(line.credit); running=round(running+debit-credit);
+      return {date:entry.date,journal:entry.journal||'',number:entry.sourceNumber||'',description:entry.description||'',debit,credit,balance:running,status:entry.status||'brouillon'};
+    });
+    const finalBalance = round(running), fmtBalance = value => value > 0.004 ? `${fmtMAD(value)} DH débiteur` : value < -0.004 ? `${fmtMAD(Math.abs(value))} DH créditeur` : '0,00 DH';
+    $('gl-summary').innerHTML = `<div class="stats"><div class="stat"><b>${fmtBalance(round(opening.debit-opening.credit))}</b><span>Solde reporté</span></div><div class="stat"><b>${fmtMAD(movements.debit)} DH</b><span>Total débit période</span></div><div class="stat"><b>${fmtMAD(movements.credit)} DH</b><span>Total crédit période</span></div><div class="stat"><b>${fmtBalance(finalBalance)}</b><span>Solde final</span></div></div>`;
+    $('gl-table').innerHTML = `<div class="tw"><table style="min-width:1050px"><thead><tr><th>Date</th><th>Journal</th><th>Pièce</th><th>Libellé</th><th style="text-align:right">Débit</th><th style="text-align:right">Crédit</th><th style="text-align:right">Solde progressif</th><th>Statut</th></tr></thead><tbody><tr><td colspan="6"><b>Solde reporté</b></td><td style="text-align:right"><b>${fmtBalance(round(opening.debit-opening.credit))}</b></td><td>—</td></tr>${rows.map(r=>`<tr><td>${fmtDate(r.date)}</td><td>${esc(r.journal)}</td><td>${esc(r.number||'—')}</td><td>${esc(r.description)}</td><td style="text-align:right">${fmtMAD(r.debit)}</td><td style="text-align:right">${fmtMAD(r.credit)}</td><td style="text-align:right"><b>${fmtBalance(r.balance)}</b></td><td>${r.status==='validée'?'<b>Validée</b>':'Brouillon'}</td></tr>`).join('')}<tr><td colspan="4"><b>Total mouvements</b></td><td style="text-align:right"><b>${fmtMAD(movements.debit)}</b></td><td style="text-align:right"><b>${fmtMAD(movements.credit)}</b></td><td style="text-align:right"><b>${fmtBalance(finalBalance)}</b></td><td>—</td></tr></tbody></table></div>${rows.length?'':'<p class="empty">Aucun mouvement pour ce compte sur la période sélectionnée.</p>'}`;
+    glExportRows = [
+      {date:from||'',journal:'',number:'',description:'Solde reporté',debit:'',credit:'',balance:round(opening.debit-opening.credit).toFixed(2),status:''},
+      ...rows.map(r=>({date:r.date,journal:r.journal,number:r.number,description:r.description,debit:r.debit.toFixed(2),credit:r.credit.toFixed(2),balance:r.balance.toFixed(2),status:r.status})),
+      {date:to||'',journal:'',number:'',description:'Solde final',debit:movements.debit.toFixed(2),credit:movements.credit.toFixed(2),balance:finalBalance.toFixed(2),status:''}
+    ];
+  };
+  ['gl-account','gl-from','gl-to','gl-status'].forEach(id=>$(id).addEventListener('change',drawGeneralLedger));
+  $('gl-export').onclick=()=>{if(!glAccount.value)return toast('Choisissez d’abord un compte.',true);download(`grand-livre-${glAccount.value}.csv`,toCSV(glExportRows,[{key:'date',label:'Date'},{key:'journal',label:'Journal'},{key:'number',label:'Pièce'},{key:'description',label:'Libellé'},{key:'debit',label:'Débit'},{key:'credit',label:'Crédit'},{key:'balance',label:'Solde'},{key:'status',label:'Statut'}]));};
+  drawGeneralLedger();
   draw();
 }

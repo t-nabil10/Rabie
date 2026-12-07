@@ -119,3 +119,34 @@ body.locked{overflow:hidden}
   #list .nw td.act .btn{display:block;width:100%;min-width:0;margin:0;padding:7px 4px;font-size:12px;white-space:normal;line-height:1.2}
   #list .nw th:last-child{position:sticky;right:0;z-index:3;min-width:188px;background:var(--bg);box-shadow:-6px 0 8px -6px #16283a26}
 }
+
+
+/* ---- Navigation ordinateur : barre supérieure moderne et menus regroupés ---- */
+@media(min-width:801px){
+  body{display:block;min-height:100vh}
+  #side{position:sticky;top:0;z-index:16;width:100%;height:auto;min-height:76px;flex-direction:row;align-items:center;gap:18px;padding:10px 24px;background:linear-gradient(110deg,#102b46,#173d5b);box-shadow:0 5px 18px #16283a20}
+  .brand{flex:0 0 auto;padding:0 8px 0 0;font-size:21px;line-height:1.15;letter-spacing:-.3px}
+  .brand small{margin-top:4px;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;opacity:.68}
+  #nav{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;overflow:visible}
+  #nav>a,#nav .nav-group>summary{display:flex;align-items:center;gap:7px;min-height:42px;padding:9px 13px;border:0;border-radius:11px;color:#e8edf2;text-decoration:none;font:600 13px/1.2 "Segoe UI",system-ui,sans-serif;white-space:nowrap;cursor:pointer;list-style:none;transition:background .16s,color .16s}
+  #nav>a:hover,#nav .nav-group>summary:hover,#nav .nav-group[open]>summary{background:#ffffff18;color:#fff}
+  #nav>a.on,#nav .nav-group.active>summary{background:#0f766e;color:#fff;box-shadow:0 3px 10px #0f766e44}
+  #nav .nav-group{position:relative;flex:0 0 auto}
+  #nav .nav-group>summary::-webkit-details-marker{display:none}
+  #nav .nav-caret{font-size:15px;opacity:.75;transform:translateY(-1px)}
+  #nav .nav-menu{position:absolute;top:calc(100% + 9px);left:0;z-index:25;min-width:220px;padding:7px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 14px 35px #16283a26;display:grid;gap:3px}
+  #nav .nav-menu:before{content:"";position:absolute;left:0;right:0;top:-10px;height:10px}
+  #nav .nav-menu a{display:block;padding:9px 11px;border-radius:9px;color:#24384c;text-decoration:none;font-size:13px;white-space:nowrap}
+  #nav .nav-menu a:hover{background:#f0f5f7;color:#0b5a54}
+  #nav .nav-menu a.on{background:#e2f3ef;color:#0b5a54;font-weight:700}
+  #sbl,#bk,#net{flex:0 0 auto;padding:7px 10px;font-size:11px;border-radius:999px;white-space:nowrap;background:#ffffff13;color:#e8edf2}
+  #side .net{margin:0!important}
+  main{padding:24px clamp(20px,3vw,48px)}
+  .top{margin-bottom:20px}
+}
+@media(min-width:801px) and (max-width:1100px){
+  #side{gap:10px;padding-inline:14px;flex-wrap:wrap}
+  .brand{font-size:18px}
+  #nav{order:3;flex-basis:100%;justify-content:flex-start;overflow:visible;flex-wrap:wrap;padding:2px 0 4px}
+  #sbl,#bk,#net{font-size:10px}
+}

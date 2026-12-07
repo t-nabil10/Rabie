@@ -1,3 +1,8 @@
+## v17.12.6 — Navigation supérieure
+- Menu latéral ordinateur remplacé par une barre moderne en haut de l’écran.
+- Pages regroupées par thème avec menus déroulants.
+- Navigation mobile conservée. Aide mise à jour.
+
 ## Version 17.12.1 — Achats liés au stock
 
 - Ajout d'une liaison entre facture d'achat et article existant du catalogue Stock.
