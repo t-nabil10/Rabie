@@ -9,11 +9,12 @@ const CHART = [
   ['2','Comptes d’actif immobilisé','2340','Matériel de transport'],['2','Comptes d’actif immobilisé','2355','Matériel informatique'],
   ['3','Comptes d’actif circulant','3111','Marchandises'],['3','Comptes d’actif circulant','3421','Clients'],['3','Comptes d’actif circulant','34552','TVA récupérable sur charges'],
   ['4','Comptes de passif circulant','4411','Fournisseurs'],['4','Comptes de passif circulant','4455','État — TVA facturée'],
-  ['5','Comptes de trésorerie','5141','Banques'],['5','Comptes de trésorerie','5161','Caisses'],
+  ['5','Comptes de trésorerie','5111','Chèques et valeurs à encaisser'],['5','Comptes de trésorerie','5113','Effets à encaisser'],['5','Comptes de trésorerie','5141','Banques'],['5','Comptes de trésorerie','5161','Caisses'],
   ['6','Comptes de charges','6111','Achats de marchandises'],['6','Comptes de charges','6131','Locations et charges locatives'],['6','Comptes de charges','6171','Charges de personnel'],
   ['7','Comptes de produits','7111','Ventes de marchandises au Maroc'],['7','Comptes de produits','71243','Prestations de service au Maroc'],
 ];
 const getSetting = async key => (await db.get('settings', key))?.value;
+const treasuryAccount = (mode, mapping) => ({ 'Espèces': mapping.cash, 'Virement': mapping.bank, 'Chèque': mapping.cheque, 'Effet': mapping.effect, 'Acompte': mapping.bank, 'Autre': mapping.bank }[mode] || mapping.bank);
 const setSetting = async (key, value) => db.put('settings', { key, value });
 const label = code => CHART.find(x => x[2] === code)?.[3] || '';
 const valid = i => i && !['bl','devis','acompte'].includes(i.kind) && i.documentMode !== 'test' && /^\d{4}-\d{2}-\d{2}$/.test(String(i.date || ''));
@@ -32,39 +33,57 @@ function buildEntry(inv, mapping) {
   if (tva > 0) lines.push({ account: mapping.vat, label: label(mapping.vat) || 'TVA facturée', debit: isCredit ? tva : 0, credit: isCredit ? 0 : tva });
   return { id: `auto-${inv.id}`, sourceId: inv.id, sourceNumber: inv.number || '', date: inv.date, journal: 'VE', description: `${isCredit ? 'Avoir' : 'Facture'} ${inv.number || ''} — ${inv.client?.nom || ''}`.trim(), companyId: inv.entrepreneurId || '', company: `${inv.entrepreneur?.nom || ''} ${inv.entrepreneur?.prenom || ''}`.trim(), status: 'brouillon', auto: true, lines, debit: round(lines.reduce((s,l)=>s+l.debit,0)), credit: round(lines.reduce((s,l)=>s+l.credit,0)), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
 }
+function buildPaymentEntry(inv, payment, mapping) {
+  const amount = round(payment.montant); if (!(amount > 0) || inv.kind === 'avoir') return null;
+  const account = treasuryAccount(payment.mode, mapping);
+  const isCash = payment.mode === 'Espèces';
+  const lines = [
+    { account, label: label(account) || (isCash ? 'Caisse' : 'Banque / trésorerie'), debit: amount, credit: 0 },
+    { account: mapping.client, label: label(mapping.client) || 'Clients', debit: 0, credit: amount }
+  ];
+  const id = payment.id || `${inv.id}-${payment.date}-${amount}`;
+  return { id: `auto-pay-${inv.id}-${id}`, sourceId: `payment:${inv.id}:${id}`, sourceInvoiceId: inv.id, sourceNumber: inv.number || '', paymentId: id, date: payment.date || inv.date, journal: isCash ? 'CA' : 'BQ', description: `Règlement facture ${inv.number || ''} — ${inv.client?.nom || ''} (${payment.mode || 'Autre'})`.trim(), companyId: inv.entrepreneurId || '', company: `${inv.entrepreneur?.nom || ''} ${inv.entrepreneur?.prenom || ''}`.trim(), status: 'brouillon', auto: true, payment: true, lines, debit: amount, credit: amount, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+}
 export async function renderLedger(root, invoices, companies) {
   const existing = await getSetting('accounting_entries') || [];
-  const mapping = await getSetting('accounting_mapping') || { client:'3421', sales:'71243', vat:'4455' };
+  const mapping = await getSetting('accounting_mapping') || { client:'3421', sales:'71243', vat:'4455', cash:'5161', bank:'5141', cheque:'5111', effect:'5113' };
+  Object.assign(mapping, { cash: mapping.cash || '5161', bank: mapping.bank || '5141', cheque: mapping.cheque || '5111', effect: mapping.effect || '5113' });
   const docs = invoices.filter(valid);
-  const bySource = new Map(existing.filter(x=>x.sourceId).map(x=>[x.sourceId,x]));
+  const byId = new Map(existing.map(x=>[x.id,x]));
   let changed = false;
+  const desired = [];
   for (const inv of docs) {
-    const old = bySource.get(inv.id);
+    const invoiceEntry = buildEntry(inv, mapping); if (invoiceEntry) desired.push(invoiceEntry);
+    for (const payment of (inv.paiements || [])) { const paymentEntry = buildPaymentEntry(inv, payment, mapping); if (paymentEntry) desired.push(paymentEntry); }
+  }
+  const desiredIds = new Set(desired.map(x=>x.id));
+  // Les brouillons automatiques devenus obsolètes (paiement supprimé) sont retirés ; les écritures validées restent intouchées.
+  for (let n=existing.length-1;n>=0;n--) { const old=existing[n]; if (old.auto && old.status==='brouillon' && !desiredIds.has(old.id)) { existing.splice(n,1); changed=true; } }
+  for (const next of desired) {
+    const old = byId.get(next.id);
     if (old?.status === 'validée') continue;
-    const next = buildEntry(inv, mapping);
-    if (!next) continue;
     if (old?.createdAt) next.createdAt = old.createdAt;
     if (!old || JSON.stringify({...old,status:'brouillon',updatedAt:''}) !== JSON.stringify({...next,updatedAt:''})) {
-      if (old) existing.splice(existing.findIndex(x=>x.id===old.id),1);
+      if (old) { const idx=existing.findIndex(x=>x.id===old.id); if(idx>=0) existing.splice(idx,1); }
       existing.push(next); changed = true;
     }
   }
   if (changed) await setSetting('accounting_entries', existing);
   root.insertAdjacentHTML('beforeend', `<section class="card" id="ledger-zone"><div class="bar" style="justify-content:space-between;align-items:center"><div><h3 style="margin:0">Journal des écritures comptables</h3><p style="margin:5px 0 0;color:var(--muted);font-size:13px">Écritures de ventes générées depuis les factures réelles — validation manuelle</p></div><span class="tag">Partie double</span></div>
     <details style="margin:12px 0"><summary><b>Plan comptable marocain — comptes utilisés</b></summary><p style="font-size:13px;color:var(--muted)">Base PCGE/CGNC avec comptes usuels. La liste affichée est un extrait de démarrage, pas un plan exhaustif. Adaptez les comptes à l’activité de chaque entreprise.</p><div class="tw"><table style="min-width:540px"><thead><tr><th>Classe</th><th>Compte</th><th>Intitulé</th></tr></thead><tbody>${CHART.map(x=>`<tr><td>${x[0]}</td><td><b>${x[2]}</b></td><td>${esc(x[3])}</td></tr>`).join('')}</tbody></table></div></details>
-    <div class="fg" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))"><div><label for="lm-client">Compte client (débit)</label><select id="lm-client">${CHART.filter(x=>x[2]==='3421').map(x=>`<option value="${x[2]}" ${mapping.client===x[2]?'selected':''}>${x[2]} — ${esc(x[3])}</option>`).join('')}</select></div><div><label for="lm-sales">Compte ventes (crédit)</label><select id="lm-sales">${CHART.filter(x=>x[0]==='7').map(x=>`<option value="${x[2]}" ${mapping.sales===x[2]?'selected':''}>${x[2]} — ${esc(x[3])}</option>`).join('')}</select></div><div><label for="lm-vat">Compte TVA (crédit)</label><select id="lm-vat">${CHART.filter(x=>x[2]==='4455').map(x=>`<option value="${x[2]}" ${mapping.vat===x[2]?'selected':''}>${x[2]} — ${esc(x[3])}</option>`).join('')}</select></div></div>
+    <div class="fg" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))"><div><label for="lm-client">Compte client (débit)</label><select id="lm-client">${CHART.filter(x=>x[2]==='3421').map(x=>`<option value="${x[2]}" ${mapping.client===x[2]?'selected':''}>${x[2]} — ${esc(x[3])}</option>`).join('')}</select></div><div><label for="lm-sales">Compte ventes (crédit)</label><select id="lm-sales">${CHART.filter(x=>x[0]==='7').map(x=>`<option value="${x[2]}" ${mapping.sales===x[2]?'selected':''}>${x[2]} — ${esc(x[3])}</option>`).join('')}</select></div><div><label for="lm-vat">Compte TVA (crédit)</label><select id="lm-vat">${CHART.filter(x=>x[2]==='4455').map(x=>`<option value="${x[2]}" ${mapping.vat===x[2]?'selected':''}>${x[2]} — ${esc(x[3])}</option>`).join('')}</select></div><div><label for="lm-cash">Compte caisse (espèces)</label><select id="lm-cash">${CHART.filter(x=>x[0]==='5').map(x=>`<option value="${x[2]}" ${mapping.cash===x[2]?'selected':''}>${x[2]} — ${esc(x[3])}</option>`).join('')}</select></div><div><label for="lm-bank">Compte banque (virement)</label><select id="lm-bank">${CHART.filter(x=>x[0]==='5').map(x=>`<option value="${x[2]}" ${mapping.bank===x[2]?'selected':''}>${x[2]} — ${esc(x[3])}</option>`).join('')}</select></div><div><label for="lm-cheque">Compte chèques</label><select id="lm-cheque">${CHART.filter(x=>x[0]==='5').map(x=>`<option value="${x[2]}" ${mapping.cheque===x[2]?'selected':''}>${x[2]} — ${esc(x[3])}</option>`).join('')}</select></div><div><label for="lm-effect">Compte effets</label><select id="lm-effect">${CHART.filter(x=>x[0]==='5').map(x=>`<option value="${x[2]}" ${mapping.effect===x[2]?'selected':''}>${x[2]} — ${esc(x[3])}</option>`).join('')}</select></div></div>
     <div class="bar"><button class="btn" id="lm-save">Enregistrer les comptes</button><button class="btn p" id="lm-export">Exporter les écritures (CSV)</button></div>
     <div id="ledger-stats"></div><div id="ledger-table"></div>
-    <p style="font-size:12px;color:var(--muted);margin-bottom:0">Les brouillons sont recalculés si la facture source change. Une écriture validée est conservée et ne se modifie pas automatiquement. Les règlements et achats ne sont pas encore générés dans cette étape.</p></section>`);
+    <p style="font-size:12px;color:var(--muted);margin-bottom:0">Les brouillons sont recalculés si la facture source change. Une écriture validée est conservée et ne se modifie pas automatiquement. Les paiements enregistrés sur les factures génèrent aussi un brouillon de règlement : débit caisse/banque selon le mode, crédit clients (3421). Les achats ne sont pas encore générés dans cette étape.</p></section>`);
   const zone = root.querySelector('#ledger-zone');
   const $ = id => zone.querySelector('#'+id);
   const draw = () => {
     const entries = existing.filter(e => e.date && e.date >= '0000-01-01').sort((a,b)=>String(a.date).localeCompare(String(b.date)));
     const drafts=entries.filter(e=>e.status==='brouillon'), posted=entries.filter(e=>e.status==='validée');
     $('ledger-stats').innerHTML=`<div class="stats"><div class="stat"><b>${entries.length}</b><span>Écritures générées</span></div><div class="stat"><b>${drafts.length}</b><span>Brouillons à vérifier</span></div><div class="stat"><b>${posted.length}</b><span>Écritures validées</span></div></div>`;
-    $('ledger-table').innerHTML=entries.length?`<div class="tw"><table style="min-width:900px"><thead><tr><th>Date</th><th>Journal</th><th>Pièce</th><th>Libellé</th><th style="text-align:right">Débit</th><th style="text-align:right">Crédit</th><th>Équilibre</th><th>Statut / action</th></tr></thead><tbody>${entries.map(e=>{const balanced=Math.abs(round(e.debit-e.credit))<0.01;return `<tr><td>${fmtDate(e.date)}</td><td>${e.journal}</td><td>${esc(e.sourceNumber||'—')}</td><td><details><summary>${esc(e.description)}</summary><div class="tw"><table style="min-width:480px"><thead><tr><th>Compte</th><th>Intitulé</th><th>Débit</th><th>Crédit</th></tr></thead><tbody>${e.lines.map(l=>`<tr><td>${esc(l.account)}</td><td>${esc(l.label)}</td><td>${fmtMAD(l.debit)}</td><td>${fmtMAD(l.credit)}</td></tr>`).join('')}</tbody></table></div></details></td><td style="text-align:right">${fmtMAD(e.debit)}</td><td style="text-align:right">${fmtMAD(e.credit)}</td><td>${balanced?'Équilibrée':'Déséquilibrée'}</td><td>${e.status==='validée'?'<b>Validée</b>':`<button class="btn s p" data-post="${esc(e.id)}" ${!balanced?'disabled':''}>Valider</button>`}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">Aucune écriture. Les factures réelles éligibles apparaîtront ici sous forme de brouillons.</div>';
+    $('ledger-table').innerHTML=entries.length?`<div class="tw"><table style="min-width:900px"><thead><tr><th>Date</th><th>Journal</th><th>Pièce</th><th>Libellé</th><th style="text-align:right">Débit</th><th style="text-align:right">Crédit</th><th>Équilibre</th><th>Statut / action</th></tr></thead><tbody>${entries.map(e=>{const balanced=Math.abs(round(e.debit-e.credit))<0.01;return `<tr><td>${fmtDate(e.date)}</td><td>${e.journal}</td><td>${esc(e.sourceNumber||'—')}${e.payment?' · Règlement':''}</td><td><details><summary>${esc(e.description)}</summary><div class="tw"><table style="min-width:480px"><thead><tr><th>Compte</th><th>Intitulé</th><th>Débit</th><th>Crédit</th></tr></thead><tbody>${e.lines.map(l=>`<tr><td>${esc(l.account)}</td><td>${esc(l.label)}</td><td>${fmtMAD(l.debit)}</td><td>${fmtMAD(l.credit)}</td></tr>`).join('')}</tbody></table></div></details></td><td style="text-align:right">${fmtMAD(e.debit)}</td><td style="text-align:right">${fmtMAD(e.credit)}</td><td>${balanced?'Équilibrée':'Déséquilibrée'}</td><td>${e.status==='validée'?'<b>Validée</b>':`<button class="btn s p" data-post="${esc(e.id)}" ${!balanced?'disabled':''}>Valider</button>`}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">Aucune écriture. Les factures réelles éligibles apparaîtront ici sous forme de brouillons.</div>';
   };
-  $('lm-save').onclick=async()=>{mapping.client=$('lm-client').value;mapping.sales=$('lm-sales').value;mapping.vat=$('lm-vat').value;await setSetting('accounting_mapping',mapping);toast('Comptes comptables enregistrés.');};
+  $('lm-save').onclick=async()=>{mapping.client=$('lm-client').value;mapping.sales=$('lm-sales').value;mapping.vat=$('lm-vat').value;mapping.cash=$('lm-cash').value;mapping.bank=$('lm-bank').value;mapping.cheque=$('lm-cheque').value;mapping.effect=$('lm-effect').value;await setSetting('accounting_mapping',mapping);toast('Comptes comptables enregistrés.');};
   $('ledger-table').addEventListener('click',async e=>{const b=e.target.closest('[data-post]');if(!b)return;const item=existing.find(x=>x.id===b.dataset.post);if(!item)return;if(Math.abs(round(item.debit-item.credit))>=0.01)return toast('Écriture déséquilibrée : validation impossible.',true);if(!confirm(`Valider définitivement l’écriture ${item.sourceNumber} ?`))return;item.status='validée';item.validatedAt=new Date().toISOString();item.updatedAt=item.validatedAt;await setSetting('accounting_entries',existing);toast('Écriture validée.');draw();});
   $('lm-export').onclick=()=>{if(!existing.length)return toast('Aucune écriture à exporter.',true);const rows=existing.flatMap(e=>e.lines.map(l=>({date:e.date,journal:e.journal,number:e.sourceNumber,description:e.description,account:l.account,accountLabel:l.label,debit:l.debit.toFixed(2),credit:l.credit.toFixed(2),status:e.status})));download('journal-ecritures-comptables.csv',toCSV(rows,[{key:'date',label:'Date'},{key:'journal',label:'Journal'},{key:'number',label:'Pièce'},{key:'description',label:'Libellé'},{key:'account',label:'Compte'},{key:'accountLabel',label:'Intitulé'},{key:'debit',label:'Débit'},{key:'credit',label:'Crédit'},{key:'status',label:'Statut'}]));};
   draw();
