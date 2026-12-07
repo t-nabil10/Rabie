@@ -121,7 +121,7 @@ const INK = [0.12, 0.13, 0.15], GREYT = [0.42, 0.44, 0.48], GREYL = [0.8, 0.81, 
 
 const docTitle = v => (v.kind === 'bl' ? 'BON DE LIVRAISON' : v.kind === 'avoir' ? 'AVOIR' : v.kind === 'devis' ? 'DEVIS' : v.kind === 'acompte' ? 'FACTURE D’ACOMPTE' : 'FACTURE') + (v.documentMode === 'test' ? ' — TEST' : '');
 const fullName = e => `${e.nom} ${e.prenom || ''}`.trim();
-const roleLabel = v => v.kind === 'bl' ? '' : (v.entrepreneur?.typeEntreprise === 'auto-entrepreneur' ? 'Auto-entrepreneur' : 'Entreprise');
+const roleLabel = v => v.entrepreneur?.typeEntreprise === 'auto-entrepreneur' ? 'Auto-entrepreneur' : 'Entreprise';
 const sellerLines = e => [e.adresse, [e.cin && `CNIE : ${e.cin}`, e.telephone && `Tél : ${e.telephone}`].filter(Boolean).join(' · '), e.email, e.registreCommerce && `RC : ${e.registreCommerce}`, e.taxeProfessionnelle && `Taxe professionnelle : ${e.taxeProfessionnelle}`, e.cnss && `CNSS : ${e.cnss}`].filter(Boolean);
 const buyerLines = c => [c.adresse, c.ice && `ICE : ${c.ice}`, c.identifiantFiscal && `IF : ${c.identifiantFiscal}`, c.registreCommerce && `RC : ${c.registreCommerce}`].filter(Boolean);
 const footInfo = (e, name, lab) => [(lab ? `${lab} : ${name}` : name), e.cin && `CNIE: ${e.cin}`, e.telephone && `Tél: ${e.telephone}`, e.ice && `ICE: ${e.ice}`, e.identifiantFiscal && `IF: ${e.identifiantFiscal}`, e.registreCommerce && `RC: ${e.registreCommerce}`, e.taxeProfessionnelle && `TP: ${e.taxeProfessionnelle}`, e.cnss && `CNSS: ${e.cnss}`].filter(Boolean).join(' | ');
