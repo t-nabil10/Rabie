@@ -119,7 +119,7 @@ const INK = [0.12, 0.13, 0.15], GREYT = [0.42, 0.44, 0.48], GREYL = [0.8, 0.81, 
 
 const docTitle = v => v.kind === 'bl' ? 'BON DE LIVRAISON' : v.kind === 'avoir' ? 'AVOIR' : v.kind === 'devis' ? 'DEVIS' : v.kind === 'acompte' ? 'FACTURE D’ACOMPTE' : 'FACTURE';
 const fullName = e => `${e.nom} ${e.prenom || ''}`.trim();
-const roleLabel = v => v.kind === 'bl' ? '' : ((['commerciale','avoir','devis','acompte'].includes(v.kind)) && !v.exonere ? 'Entreprise' : 'Auto-entrepreneur');
+const roleLabel = v => v.kind === 'bl' ? '' : (v.entrepreneur?.typeEntreprise === 'auto-entrepreneur' ? 'Auto-entrepreneur' : 'Entreprise');
 const sellerLines = e => [e.adresse, e.cin && `CNIE : ${e.cin}`, e.telephone && `Tél : ${e.telephone}`, e.email, e.identifiantFiscal && `IF : ${e.identifiantFiscal}`, e.registreCommerce && `RC : ${e.registreCommerce}`, e.taxeProfessionnelle && `TP : ${e.taxeProfessionnelle}`].filter(Boolean);
 const buyerLines = c => [c.adresse, c.ice && `ICE : ${c.ice}`].filter(Boolean);
 const footInfo = (e, name, lab) => [(lab ? `${lab} : ${name}` : name), e.cin && `CNIE: ${e.cin}`, e.telephone && `Tél: ${e.telephone}`, e.ice && `ICE: ${e.ice}`, e.identifiantFiscal && `IF: ${e.identifiantFiscal}`, e.registreCommerce && `RC: ${e.registreCommerce}`, e.taxeProfessionnelle && `TP: ${e.taxeProfessionnelle}`].filter(Boolean).join(' | ');
@@ -389,7 +389,7 @@ function pageCommerciale(d, v) {
   if (y + H + 150 > 786) { more(); y = 76; }
   let ty = y + 24;
   d.text(335, ty, exo ? 'Total (HT = TTC)' : 'Total HT', { size: 9.5, color: TXT }); d.text(555, ty, `${fmtPlain(v.totalHT)} MAD`, { size: 9.5, bold: true, align: 'r', color: TXT });
-  if (exo) { ty += 14; d.text(335, ty, 'TVA : exonération (Art. 91 CGI)', { size: 8.5, italic: true, color: T.label }); }
+  if (exo) { ty += 14; d.text(335, ty, v.entrepreneur?.typeEntreprise === 'auto-entrepreneur' ? 'TVA non applicable — régime auto-entrepreneur' : 'TVA : exonération (selon régime applicable)', { size: 8.5, italic: true, color: T.label }); }
   else v.tva.forEach(t => { ty += 14; d.text(335, ty, `TVA ${t.rate}% (base ${fmtPlain(t.base)})`, { size: 9.5, color: TXT }); d.text(555, ty, `${fmtPlain(t.amount)} MAD`, { size: 9.5, align: 'r', color: TXT }); });
   ty += 10; T.total(d, ty, v.kind === 'avoir' ? "TOTAL DE L'AVOIR" : v.kind === 'devis' ? 'TOTAL DU DEVIS' : v.kind === 'acompte' ? 'TOTAL DE L’ACOMPTE' : (exo ? 'TOTAL À PAYER' : 'TOTAL TTC'), `${fmtPlain(v.totalTTC)} MAD`);
   if (v.acompteDocs?.length) { ty += 28; const dep = v.acompteDocs.reduce((s,a)=>s+Number(a.montant||0),0); d.text(335, ty, 'Acomptes déjà facturés', { size: 9.5, bold: true, color: T.accent }); d.text(555, ty, `- ${fmtPlain(dep)} MAD`, { size: 9.5, bold: true, align: 'r', color: T.accent }); ty += 18; d.text(335, ty, 'NET À ENCAISSER', { size: 10, bold: true, color: T.accent }); d.text(555, ty, `${fmtPlain(Math.max(0,Number(v.totalTTC)-dep))} MAD`, { size: 11, bold: true, align: 'r', color: T.accent }); }

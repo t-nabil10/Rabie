@@ -56,6 +56,8 @@ export async function renderCommercial(root) {
     recalc();
   });
   body.addEventListener('input', recalc); $('x').onchange = recalc;
+  const syncCompanyTax = () => { const ent = es.find(x => x.id === $('e').value); const ae = ent?.typeEntreprise === 'auto-entrepreneur'; $('x').value = ae ? 'exo' : 'tva'; $('x').disabled = ae || !!editInv; $('x').title = ae ? 'Auto-entrepreneur : TVA non applicable dans le cadre du régime.' : ''; recalc(); };
+  $('e').addEventListener('change', syncCompanyTax);
   body.addEventListener('click', e => { if (e.target.closest('.rm') && body.rows.length > 1) { e.target.closest('tr').remove(); recalc(); } });
   const setRow = (tr, l) => { tr.querySelector('.l-d').value = l.designation || ''; tr.querySelector('.l-q').value = l.quantite ?? 1; tr.querySelector('.l-p').value = l.prixHT ?? ''; if (RATES.includes(Number(l.tva))) tr.querySelector('.l-t').value = l.tva; const sel = tr.querySelector('.l-a'); if (sel && l.articleId) sel.value = l.articleId; };
   $('d').addEventListener('change', () => { if (delai > 0 && !editInv) $('ec').value = addDays($('d').value, delai); });
@@ -66,6 +68,7 @@ export async function renderCommercial(root) {
     $('e').value = bl.entrepreneurId; $('c').value = bl.clientId; if ($('sk')) $('sk').checked = false; $('ec').value = delai > 0 ? addDays($('d').value, delai) : '';
     bl.lines.forEach(l => { const a = arts.find(x => x.id === l.articleId); add(); setRow(body.lastElementChild, { designation: l.designation, quantite: l.quantite, prixHT: a?.prixVente, tva: a?.tva, articleId: l.articleId }); });
   } else { add(); $('ec').value = delai > 0 ? addDays($('d').value, delai) : ''; }
+  if (editInv) $('x').disabled = true; else syncCompanyTax();
   recalc();
   $('f').onsubmit = async ev => {
     ev.preventDefault(); const err = $('err'); err.textContent = '';

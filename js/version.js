@@ -1,1 +1,1 @@
-export const APP_VERSION = '17.8.6-devis-mobile-actions';
+export const APP_VERSION = '17.8.7-type-entreprise-tva-delete-fix';
