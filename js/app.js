@@ -10,6 +10,7 @@ import { renderDevis } from './devis.js';
 import { renderStock } from './stock.js';
 import { renderBL } from './delivery.js';
 import { renderReports } from './reports.js';
+import { renderComptabilite } from './comptabilite.js';
 import { renderHistory } from './history.js';
 import { renderSettings } from './settings.js';
 import { setLogo, registerLogos } from './pdf-generator.js';
@@ -35,6 +36,7 @@ const ROUTES = {
   devis: ['Devis & acomptes', renderDevis],
   stock: ['Stock', renderStock],
   bl: ['Bons de livraison', renderBL],
+  comptabilite: ['Comptabilité', renderComptabilite],
   rapports: ['Rapports', renderReports],
   historique: ['Historique des factures', renderHistory],
   sauvegarde: ['Sauvegarde et restauration', renderBackup],
@@ -61,11 +63,12 @@ const ICONS = {
   layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
   truck: '<path d="M2 6h12v10H2zM14 10h4l4 3v3h-8"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  book: '<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v18H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20M8 6h8M8 10h8"/>',
   cloud: '<path d="M7 18a4 4 0 0 1-.5-8 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 18z"/>',
   sliders: '<path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
 };
 const ic = k => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
-const ROUTE_ICON = { abonnements: 'user', dashboard: 'grid', entrepreneurs: 'users', clients: 'user', groupes: 'layers', generer: 'filePlus', masse: 'files', commerciale: 'file', devis: 'filePlus', stock: 'box', bl: 'truck', rapports: 'chart', historique: 'clock', sauvegarde: 'cloud', aide: 'help', parametres: 'sliders' };
+const ROUTE_ICON = { abonnements: 'user', dashboard: 'grid', entrepreneurs: 'users', clients: 'user', groupes: 'layers', generer: 'filePlus', masse: 'files', commerciale: 'file', devis: 'filePlus', stock: 'box', bl: 'truck', rapports: 'chart', comptabilite: 'book', historique: 'clock', sauvegarde: 'cloud', aide: 'help', parametres: 'sliders' };
 const PRIMARY = [['dashboard', 'Accueil'], ['commerciale', 'Facture'], ['historique', 'Historique'], ['stock', 'Stock']];
 const bottom = document.getElementById('bottom'), sheet = document.getElementById('sheet');
 bottom.innerHTML = PRIMARY.map(([k, l]) => `<a href="#${k}" data-k="${k}">${ic(ROUTE_ICON[k])}<span>${l}</span></a>`).join('') + `<button type="button" id="more" aria-haspopup="dialog" aria-expanded="false">${ic('more')}<span>Plus</span></button>`;
