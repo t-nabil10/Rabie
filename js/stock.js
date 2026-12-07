@@ -7,7 +7,7 @@ import { formModal, num, today } from './forms.js';
 import { openStockImport, downloadStockTemplate } from './stock-import.js';
 import { fmtMAD, fmtDate } from './invoice-logic.js';
 
-const RATES = [20, 14, 10, 7, 0];
+let RATES = [20, 14, 10, 7, 0];
 const fq = n => String(Number(n)).replace('.', ',');
 
 export async function stockData() {
@@ -44,6 +44,8 @@ export function askRestock(inv) {
 }
 
 export async function renderStock(root) {
+  const configuredRates=(await db.get('settings','accounting_vat_rates'))?.value;
+  if(Array.isArray(configuredRates)&&configuredRates.length) RATES=[...new Set(configuredRates.map(Number).filter(n=>Number.isFinite(n)&&n>=0&&n<=100))];
   let data = await stockData(), q = '', fs = 'all';
   root.innerHTML = `<div class="stats" id="ss"></div>
     <div class="bar"><input class="grow" id="q" type="search" placeholder="Rechercher un article (référence ou désignation)…" aria-label="Rechercher"><select id="fs" style="width:auto" aria-label="Filtre"><option value="all">Tous les articles</option><option value="alert">En alerte ou rupture</option></select>
@@ -69,11 +71,11 @@ export async function renderStock(root) {
     { k: 'ref', label: 'Référence', check: v => v && data.some(x => x.a.id !== cur?.id && (x.a.ref || '').toLowerCase() === v.toLowerCase()) ? 'Cette référence existe déjà.' : '' },
     { k: 'designation', label: 'Désignation', req: true, full: true }, { k: 'unite', label: 'Unité', req: true },
     { k: 'prixVente', label: 'Prix de vente HT (MAD)', type: 'number', step: '0.01', min: 0, req: true },
-    { k: 'tva', label: 'TVA', options: RATES.map(r => ({ v: r, l: r + ' %' })) },
+    { k: 'tva', label: 'TVA', options: [...new Set([...RATES, ...(cur?.tva!==undefined?[Number(cur.tva)]:[])])].map(r => ({ v: r, l: r + ' %' })) },
     { k: 'prixAchat', label: "Prix d'achat par défaut (MAD)", type: 'number', step: '0.01', min: 0 },
     { k: 'seuil', label: "Seuil d'alerte (quantité)", type: 'number', step: '0.001', min: 0 }];
   async function editArticle(cur) {
-    const v = await formModal(cur ? "Modifier l'article" : 'Nouvel article', articleFields(cur), cur ? { ...cur } : { unite: 'pièce', tva: 20, seuil: 0, prixAchat: 0 }); if (!v) return;
+    const v = await formModal(cur ? "Modifier l'article" : 'Nouvel article', articleFields(cur), cur ? { ...cur } : { unite: 'pièce', tva: RATES.includes(20)?20:RATES[0], seuil: 0, prixAchat: 0 }); if (!v) return;
     v.tva = Number(v.tva); await db.put('articles', { ...(cur || {}), ...v }); await reload(); toast(cur ? 'Article modifié.' : 'Article ajouté.');
   }
   async function move(x, type) {

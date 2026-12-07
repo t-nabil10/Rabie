@@ -2,7 +2,8 @@ import * as db from './database.js';
 import { esc, toast } from './ui.js';
 import { fmtMAD, fmtDate, todayISO } from './invoice-logic.js';
 import { toCSV, download } from './csv.js';
-import { renderBalanceGeneralPdf } from './pdf-generator.js';
+import { renderBalanceGeneralPdf, renderFinancialStatementPdf } from './pdf-generator.js';
+import { renderBankReconciliation } from './bank-reconciliation.js';
 
 let ACTIVE_CHART = [];
 const round = n => Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100;
@@ -129,6 +130,33 @@ export async function renderLedger(root, invoices, companies) {
       <div class="bar"><button class="btn p" id="bg-csv">Exporter la balance (CSV)</button><button class="btn" id="bg-pdf">Exporter la balance (PDF)</button></div>
       <div id="bg-summary"></div><div id="bg-table"></div>
     </details>
+    <details open style="margin-top:18px" id="vat-management">
+      <summary><b>Gestion de la TVA — collectée, déductible et solde</b></summary>
+      <p style="font-size:13px;color:var(--muted)">Synthèse issue des factures réelles, avoirs, achats et charges. Le statut de l’écriture comptable liée détermine son inclusion. Les règlements ne modifient pas la TVA de la pièce.</p>
+      <div class="filters" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-top:12px">
+        <div><label for="vat-from">Du</label><input id="vat-from" type="date"></div>
+        <div><label for="vat-to">Au</label><input id="vat-to" type="date"></div>
+        <div><label for="vat-company">Entreprise</label><select id="vat-company"><option value="">Toutes les entreprises</option>${companies.map(c=>`<option value="${esc(c.id)}">${esc(`${c.nom||''} ${c.prenom||''}`.trim())}</option>`).join('')}</select></div>
+        <div><label for="vat-status">Écritures prises en compte</label><select id="vat-status"><option value="validée">Validées uniquement</option><option value="all">Toutes (validées + brouillons)</option><option value="brouillon">Brouillons uniquement</option></select></div>
+      </div>
+      <div class="bar" style="margin-top:10px"><button class="btn s" id="vat-month">Mois en cours</button><button class="btn s" id="vat-quarter">Trimestre en cours</button><button class="btn s" id="vat-year">Année en cours</button><button class="btn p" id="vat-csv">Exporter TVA (CSV)</button><button class="btn" id="vat-pdf">Exporter TVA (PDF)</button></div>
+      <div id="vat-summary"></div><div id="vat-table"></div>
+      <details style="margin-top:12px"><summary><b>Configurer les taux TVA proposés à la saisie</b></summary><p style="font-size:12px;color:var(--muted)">Saisissez les taux séparés par des virgules (ex. 0, 7, 10, 14, 20). Cette liste sera utilisée pour les prochaines saisies d’articles/factures, achats et charges ; les anciennes pièces conservent leurs taux.</p><div class="bar"><input id="vat-rates" aria-label="Taux TVA" style="max-width:260px"><button class="btn" id="vat-rates-save">Enregistrer les taux</button></div></details>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:0">Le solde affiché = TVA collectée − TVA déductible. Un solde positif indique une TVA nette à payer ; un solde négatif indique un crédit théorique. La déductibilité dépend des justificatifs et règles fiscales applicables : vérifiez avec votre comptable avant déclaration.</p>
+    </details>
+    <details open style="margin-top:18px" id="financial-statements">
+      <summary><b>Bilan comptable + CPC — états financiers</b></summary>
+      <p style="font-size:13px;color:var(--muted)">Rapports calculés à partir des écritures comptables sélectionnées. Par défaut, seules les écritures validées sont prises en compte. Ces états sont simplifiés et doivent être complétés (inventaire, amortissements, provisions, régularisations et à-nouveaux) puis vérifiés par votre comptable avant usage officiel.</p>
+      <div class="filters" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-top:12px">
+        <div><label for="fs-company">Entreprise</label><select id="fs-company"><option value="">Toutes les entreprises</option>${companies.map(c=>`<option value="${esc(c.id)}">${esc(`${c.nom||''} ${c.prenom||''}`.trim())}</option>`).join('')}</select></div>
+        <div><label for="fs-status">Écritures prises en compte</label><select id="fs-status"><option value="validée">Validées uniquement</option><option value="all">Toutes (validées + brouillons)</option><option value="brouillon">Brouillons uniquement</option></select></div>
+      </div>
+      <div class="bar" style="margin-top:12px"><b>Bilan à la date du :</b><input id="fs-bilan-date" type="date" style="max-width:180px"><button class="btn p" id="fs-bilan-csv">Bilan CSV</button><button class="btn" id="fs-bilan-pdf">Bilan PDF</button></div>
+      <div id="fs-bilan-summary"></div><div id="fs-bilan-table"></div>
+      <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+      <div class="bar"><b>CPC — du</b><input id="fs-cpc-from" type="date" style="max-width:170px"><b>au</b><input id="fs-cpc-to" type="date" style="max-width:170px"><button class="btn p" id="fs-cpc-csv">CPC CSV</button><button class="btn" id="fs-cpc-pdf">CPC PDF</button></div>
+      <div id="fs-cpc-summary"></div><div id="fs-cpc-table"></div>
+    </details>
     <p style="font-size:12px;color:var(--muted);margin-bottom:0">Les brouillons sont recalculés si la facture source change. Une écriture validée est conservée et ne se modifie pas automatiquement. Les paiements enregistrés sur les factures génèrent aussi un brouillon de règlement : débit caisse/banque selon le mode, crédit clients (3421). Les factures d'achat et les charges génèrent un débit du compte sélectionné et de TVA récupérable, avec crédit fournisseurs (4411). Les règlements fournisseurs débitent 4411 et créditent la trésorerie.</p></section>`);
   const zone = root.querySelector('#ledger-zone');
   const $ = id => zone.querySelector('#'+id);
@@ -187,6 +215,104 @@ export async function renderLedger(root, invoices, companies) {
   $('bg-pdf').onclick=()=>{if(!balanceRows.length)return toast('Aucun compte à exporter pour cette période.',true);const bytes=renderBalanceGeneralPdf({from:$('bg-from').value,to:$('bg-to').value,company:$('bg-company').selectedOptions[0]?.textContent||'Toutes les entreprises',status:$('bg-status').selectedOptions[0]?.textContent||'',rows:balanceRows,totals:balanceTotals});download(`balance-generale_${$('bg-from').value||'debut'}_${$('bg-to').value||'fin'}.pdf`,bytes,'application/pdf');};
   drawGeneralBalance();
 
+  const vatToday=todayISO(); $('vat-from').value=`${vatToday.slice(0,4)}-01-01`; $('vat-to').value=vatToday;
+  const savedVatRates=await getSetting('accounting_vat_rates');
+  const normalizeRates=value=>[...new Set(String(value).split(',').map(x=>Number(x.trim())).filter(x=>Number.isFinite(x)&&x>=0&&x<=100).map(x=>round(x)))].sort((a,b)=>b-a);
+  $('vat-rates').value=(Array.isArray(savedVatRates)&&savedVatRates.length?savedVatRates:[20,14,10,7,0]).join(', ');
+  let vatReport=null;
+  const drawVatReport=async()=>{
+    const from=$('vat-from').value,to=$('vat-to').value,companyId=$('vat-company').value,status=$('vat-status').value;
+    if(from&&to&&from>to){$('vat-summary').innerHTML='<p class="empty">La date de début doit précéder la date de fin.</p>'; $('vat-table').innerHTML='';vatReport=null;return;}
+    const entryById=new Map(existing.map(e=>[e.id,e]));
+    const include=entry=>!!entry&&(status==='all'||entry.status===status);
+    const buckets=new Map(), documents=[];
+    const bucket=rate=>{const key=String(rate??'Non ventilé');if(!buckets.has(key))buckets.set(key,{rate:key,salesBase:0,collected:0,purchaseBase:0,deductible:0});return buckets.get(key);};
+    const inPeriod=date=>(!from||date>=from)&&(!to||date<=to);
+    for(const inv of docs){
+      if(!inv.date||!inPeriod(inv.date)||(companyId&&(inv.entrepreneurId||'')!==companyId))continue;
+      const entry=entryById.get(`auto-${inv.id}`);if(!include(entry))continue;
+      const sign=inv.kind==='avoir'?-1:1;let parts=[];
+      if(Array.isArray(inv.tva)&&inv.tva.length){parts=inv.tva.map(x=>({rate:Number(x.rate)||0,base:round(Number(x.base||0)*sign),vat:round(Number(x.amount||0)*sign)}));}
+      else {parts=[{rate:inv.exonere?'Exonéré':'Non ventilé',base:round(Number(inv.totalHT??inv.montant??0)*sign),vat:round(Number(inv.totalTVA||0)*sign)}];}
+      for(const part of parts){const b=bucket(part.rate);b.salesBase=round(b.salesBase+part.base);b.collected=round(b.collected+part.vat);}
+      documents.push({date:inv.date,number:inv.number||'',type:inv.kind==='avoir'?'Avoir':'Vente',party:inv.client?.nom||'',base:round(Number(inv.totalHT??inv.montant??0)*sign),vat:round(Number(inv.totalTVA||0)*sign),status:entry.status,company:entry.company||''});
+    }
+    for(const purchase of purchases){
+      if(!purchase.date||!inPeriod(purchase.date)||(companyId&&(purchase.companyId||'')!==companyId))continue;
+      const entry=entryById.get(`auto-buy-${purchase.id}`);if(!include(entry))continue;
+      const rate=Number.isFinite(Number(purchase.vatRate))?Number(purchase.vatRate):'Non ventilé';
+      const base=round(Number(purchase.ht||0)),vat=round(Number(purchase.vat||0));const b=bucket(rate);b.purchaseBase=round(b.purchaseBase+base);b.deductible=round(b.deductible+vat);
+      documents.push({date:purchase.date,number:purchase.number||'',type:purchase.docType==='charge'?'Charge':'Achat',party:purchase.supplierName||suppliers.find(x=>x.id===purchase.supplierId)?.name||'',base,vat,status:entry.status,company:purchase.companyName||''});
+    }
+    const rows=[...buckets.values()].filter(x=>Math.abs(x.salesBase)+Math.abs(x.collected)+Math.abs(x.purchaseBase)+Math.abs(x.deductible)>.004).sort((a,b)=>{const na=Number(a.rate),nb=Number(b.rate);return Number.isFinite(nb)&&Number.isFinite(na)?nb-na:String(a.rate).localeCompare(String(b.rate));});
+    const total=k=>round(rows.reduce((sum,x)=>sum+Number(x[k]||0),0));
+    const collected=total('collected'),deductible=total('deductible'),net=round(collected-deductible);
+    vatReport={title:'ÉTAT DE SUIVI DE LA TVA',company:$('vat-company').selectedOptions[0]?.textContent||'Toutes les entreprises',from,to,status:$('vat-status').selectedOptions[0]?.textContent||'',sections:[{title:'TVA par taux',rows:rows.map(x=>({label:`${x.rate}${/^\d+(\.\d+)?$/.test(x.rate)?' %':''} — Collectée ${fmtMAD(x.collected)} DH / Déductible ${fmtMAD(x.deductible)} DH`,amount:x.collected-x.deductible}))},{title:'Détail des pièces',rows:documents.map(x=>({label:`${x.date} · ${x.type} ${x.number} · ${x.party} · ${x.status}`,amount:x.vat}))}],totals:[{label:'TVA COLLECTÉE',amount:collected},{label:'TVA DÉDUCTIBLE (À JUSTIFIER)',amount:deductible},{label:net>=0?'TVA NETTE THÉORIQUE À PAYER':'CRÉDIT DE TVA THÉORIQUE',amount:Math.abs(net)}]};
+    $('vat-summary').innerHTML=`<div class="stats"><div class="stat"><b>${fmtMAD(collected)} DH</b><span>TVA collectée</span></div><div class="stat"><b>${fmtMAD(deductible)} DH</b><span>TVA déductible</span></div><div class="stat"><b>${fmtMAD(Math.abs(net))} DH</b><span>${net>=0?'TVA nette théorique à payer':'Crédit de TVA théorique'}</span></div><div class="stat"><b>${documents.length}</b><span>Pièces comptabilisées</span></div></div>`;
+    $('vat-table').innerHTML=rows.length?`<div class="tw"><table style="min-width:780px"><thead><tr><th>Taux / régime</th><th style="text-align:right">Base ventes HT</th><th style="text-align:right">TVA collectée</th><th style="text-align:right">Base achats HT</th><th style="text-align:right">TVA déductible</th><th style="text-align:right">Solde</th></tr></thead><tbody>${rows.map(x=>`<tr><td><b>${esc(x.rate)}${/^\d+(\.\d+)?$/.test(x.rate)?' %':''}</b></td><td style="text-align:right">${fmtMAD(x.salesBase)}</td><td style="text-align:right">${fmtMAD(x.collected)}</td><td style="text-align:right">${fmtMAD(x.purchaseBase)}</td><td style="text-align:right">${fmtMAD(x.deductible)}</td><td style="text-align:right"><b>${fmtMAD(round(x.collected-x.deductible))}</b></td></tr>`).join('')}<tr><td><b>TOTAUX</b></td><td style="text-align:right"><b>${fmtMAD(total('salesBase'))}</b></td><td style="text-align:right"><b>${fmtMAD(collected)}</b></td><td style="text-align:right"><b>${fmtMAD(total('purchaseBase'))}</b></td><td style="text-align:right"><b>${fmtMAD(deductible)}</b></td><td style="text-align:right"><b>${fmtMAD(net)}</b></td></tr></tbody></table></div>`:'<p class="empty">Aucune pièce comptable correspondant à ces filtres. Les pièces sans écriture correspondante sont exclues.</p>';
+    vatReport.documents=documents;vatReport.rows=rows;vatReport.collected=collected;vatReport.deductible=deductible;vatReport.net=net;
+  };
+  ['vat-from','vat-to','vat-company','vat-status'].forEach(id=>$(id).addEventListener('change',drawVatReport));
+  const setVatPeriod=kind=>{const d=new Date(`${todayISO()}T12:00:00`),year=d.getFullYear(),month=d.getMonth();let start;if(kind==='month')start=new Date(year,month,1);else if(kind==='quarter')start=new Date(year,Math.floor(month/3)*3,1);else start=new Date(year,0,1);const iso=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`;$('vat-from').value=iso(start);$('vat-to').value=todayISO();drawVatReport();};
+  $('vat-month').onclick=()=>setVatPeriod('month');$('vat-quarter').onclick=()=>setVatPeriod('quarter');$('vat-year').onclick=()=>setVatPeriod('year');
+  $('vat-csv').onclick=()=>{if(!vatReport)return toast('Aucune donnée TVA à exporter.',true);const out=vatReport.rows.map(x=>({taux:x.rate,base_ventes_ht:x.salesBase.toFixed(2),tva_collectee:x.collected.toFixed(2),base_achats_ht:x.purchaseBase.toFixed(2),tva_deductible:x.deductible.toFixed(2),solde:(x.collected-x.deductible).toFixed(2)}));out.push({taux:'TOTAL',base_ventes_ht:vatReport.rows.reduce((a,x)=>a+x.salesBase,0).toFixed(2),tva_collectee:vatReport.collected.toFixed(2),base_achats_ht:vatReport.rows.reduce((a,x)=>a+x.purchaseBase,0).toFixed(2),tva_deductible:vatReport.deductible.toFixed(2),solde:vatReport.net.toFixed(2)});download(`suivi-tva_${$('vat-from').value}_${$('vat-to').value}.csv`,toCSV(out,[{key:'taux',label:'Taux'},{key:'base_ventes_ht',label:'Base ventes HT'},{key:'tva_collectee',label:'TVA collectée'},{key:'base_achats_ht',label:'Base achats HT'},{key:'tva_deductible',label:'TVA déductible'},{key:'solde',label:'Solde'}]));};
+  $('vat-pdf').onclick=()=>{if(!vatReport)return toast('Aucune donnée TVA à exporter.',true);download(`suivi-tva_${$('vat-from').value}_${$('vat-to').value}.pdf`,renderFinancialStatementPdf(vatReport),'application/pdf');};
+  $('vat-rates-save').onclick=async()=>{const rates=normalizeRates($('vat-rates').value);if(!rates.length)return toast('Saisissez au moins un taux entre 0 et 100.',true);await setSetting('accounting_vat_rates',rates);$('vat-rates').value=rates.join(', ');toast('Taux TVA enregistrés. Ils seront proposés aux prochaines saisies. Rechargez les écrans de saisie déjà ouverts.');};
+  await drawVatReport();
+
+  const fsDate = todayISO();
+  $('fs-bilan-date').value = fsDate;
+  $('fs-cpc-to').value = fsDate;
+  $('fs-cpc-from').value = `${fsDate.slice(0,4)}-01-01`;
+  let bilanReport = null, cpcReport = null;
+  const moneyRows = rows => rows.map(r => ({compte:r.account, intitule:r.label, montant:Number(r.amount||0).toFixed(2)}));
+  const fsCompany = () => $('fs-company').selectedOptions[0]?.textContent || 'Toutes les entreprises';
+  const fsStatus = () => $('fs-status').selectedOptions[0]?.textContent || '';
+  const drawFinancialStatements = () => {
+    const end = $('fs-bilan-date').value, from = $('fs-cpc-from').value, to = $('fs-cpc-to').value;
+    const companyId = $('fs-company').value;
+    const selected = existing.filter(e => e.date && (!companyId || e.companyId === companyId) && ($('fs-status').value === 'all' || e.status === $('fs-status').value));
+    const balances = new Map();
+    for (const entry of selected.filter(e => !end || e.date <= end)) for (const line of (entry.lines || [])) {
+      const code=String(line.account||'').trim(); if(!code) continue;
+      if(!balances.has(code)) balances.set(code,{account:code,label:line.label||label(code)||'Compte',debit:0,credit:0});
+      const a=balances.get(code); a.debit=round(a.debit+Number(line.debit||0)); a.credit=round(a.credit+Number(line.credit||0));
+    }
+    const bilanAccounts=[...balances.values()].map(a=>({...a,net:round(a.debit-a.credit)})).filter(a=>Math.abs(a.net)>=0.005 && /^[1-5]/.test(a.account));
+    const section = (title, predicate, side) => ({title,rows:bilanAccounts.filter(predicate).map(a=>({account:a.account,label:a.label,amount:side==='debit'?Math.max(0,a.net):Math.max(0,-a.net)})).filter(a=>a.amount>=0.005)});
+    const assets=[section('Actif immobilisé — classe 2',a=>a.account.startsWith('2'),'debit'),section('Actif circulant et créances — classes 3 et 4',a=>a.account.startsWith('3')||(a.account.startsWith('4')&&a.net>0),'debit'),section('Trésorerie et autres soldes débiteurs — classe 5',a=>a.account.startsWith('5'),'debit'),section('Autres soldes débiteurs — classe 1',a=>a.account.startsWith('1'),'debit')].filter(x=>x.rows.length);
+    const liabilities=[section('Financement permanent — classe 1',a=>a.account.startsWith('1'),'credit'),section('Dettes et autres soldes créditeurs — classes 4',a=>a.account.startsWith('4'),'credit'),section('Trésorerie passive et autres soldes créditeurs — classe 5',a=>a.account.startsWith('5'),'credit'),section('Autres soldes créditeurs — classes 2 et 3',a=>(a.account.startsWith('2')||a.account.startsWith('3')),'credit')].filter(x=>x.rows.length);
+    const exerciseStart = end ? `${end.slice(0,4)}-01-01` : `${fsDate.slice(0,4)}-01-01`;
+    const resultEntries=selected.filter(e=>e.date>=exerciseStart && (!end||e.date<=end));
+    let products=0, charges=0;
+    for(const e of resultEntries) for(const l of (e.lines||[])) { const c=String(l.account||''); if(c.startsWith('7')) products=round(products+Number(l.credit||0)-Number(l.debit||0)); if(c.startsWith('6')) charges=round(charges+Number(l.debit||0)-Number(l.credit||0)); }
+    const result=round(products-charges);
+    if(Math.abs(result)>=0.005) liabilities.push({title:'Résultat de l’exercice (provisoire)',rows:[{account:'Résultat',label:result>=0?'Bénéfice de l’exercice':'Perte de l’exercice',amount:Math.abs(result)*(result>=0?1:-1)}]});
+    const sumSections=ss=>round(ss.reduce((v,s)=>v+s.rows.reduce((w,r)=>w+Number(r.amount||0),0),0));
+    const totalAssets=sumSections(assets), totalLiabilities=sumSections(liabilities), gap=round(totalAssets-totalLiabilities);
+    bilanReport={title:'BILAN COMPTABLE SIMPLIFIÉ',company:fsCompany(),date:end,status:fsStatus(),sections:[{title:'ACTIF',rows:assets.flatMap(s=>[{label:s.title,amount:null},...s.rows])},{title:'PASSIF',rows:liabilities.flatMap(s=>[{label:s.title,amount:null},...s.rows])}],totals:[{label:'TOTAL ACTIF',amount:totalAssets},{label:'TOTAL PASSIF (avec résultat)',amount:totalLiabilities}],gap};
+    const fmt=n=>`${fmtMAD(n)} DH`;
+    $('fs-bilan-summary').innerHTML=`<div class="stats"><div class="stat"><b>${fmt(totalAssets)}</b><span>Total Actif</span></div><div class="stat"><b>${fmt(totalLiabilities)}</b><span>Total Passif</span></div><div class="stat"><b>${fmt(result)}</b><span>Résultat provisoire de l’exercice</span></div></div><p class="${Math.abs(gap)<0.02?'':'warn'}" style="font-size:13px">${Math.abs(gap)<0.02?'Bilan équilibré sur les écritures disponibles.':`Écart Actif / Passif : ${fmt(Math.abs(gap))}. Vérifiez les comptes, les à-nouveaux et les écritures manquantes.`}</p>`;
+    const bilanRows=[...assets.flatMap(s=>[{account:'',label:s.title,amount:''},...s.rows]),{account:'',label:'TOTAL ACTIF',amount:totalAssets},...liabilities.flatMap(s=>[{account:'',label:s.title,amount:''},...s.rows]),{account:'',label:'TOTAL PASSIF',amount:totalLiabilities}];
+    $('fs-bilan-table').innerHTML=`<div class="tw"><table style="min-width:650px"><thead><tr><th>Compte</th><th>Rubrique</th><th style="text-align:right">Montant (DH)</th></tr></thead><tbody>${bilanRows.map(r=>`<tr><td>${esc(r.account||'')}</td><td>${r.amount===''?`<b>${esc(r.label)}</b>`:esc(r.label)}</td><td style="text-align:right">${r.amount===''?'':`<b>${fmtMAD(r.amount)}</b>`}</td></tr>`).join('')}</tbody></table></div>`;
+    if(from&&to&&from>to){$('fs-cpc-summary').innerHTML='<p class="empty">La date de début doit précéder la date de fin.</p>'; $('fs-cpc-table').innerHTML=''; cpcReport=null; return;}
+    const cpcBalances=new Map();
+    for(const e of selected.filter(e=>(!from||e.date>=from)&&(!to||e.date<=to))) for(const l of (e.lines||[])) { const code=String(l.account||''); if(!/^[67]/.test(code)) continue; if(!cpcBalances.has(code)) cpcBalances.set(code,{account:code,label:l.label||label(code)||'Compte',debit:0,credit:0}); const a=cpcBalances.get(code); a.debit=round(a.debit+Number(l.debit||0));a.credit=round(a.credit+Number(l.credit||0)); }
+    const expenses=[...cpcBalances.values()].filter(a=>a.account.startsWith('6')).map(a=>({...a,amount:round(a.debit-a.credit)})).filter(a=>Math.abs(a.amount)>=0.005);
+    const revenues=[...cpcBalances.values()].filter(a=>a.account.startsWith('7')).map(a=>({...a,amount:round(a.credit-a.debit)})).filter(a=>Math.abs(a.amount)>=0.005);
+    const totalCharges=round(expenses.reduce((v,a)=>v+a.amount,0)), totalProducts=round(revenues.reduce((v,a)=>v+a.amount,0)), net=round(totalProducts-totalCharges);
+    cpcReport={title:'COMPTE DE PRODUITS ET CHARGES (CPC) SIMPLIFIÉ',company:fsCompany(),from,to,status:fsStatus(),sections:[{title:'CHARGES — CLASSE 6',rows:expenses.map(a=>({account:a.account,label:a.label,amount:a.amount}))},{title:'PRODUITS — CLASSE 7',rows:revenues.map(a=>({account:a.account,label:a.label,amount:a.amount}))}],totals:[{label:'TOTAL DES CHARGES',amount:totalCharges},{label:'TOTAL DES PRODUITS',amount:totalProducts},{label:net>=0?'BÉNÉFICE':'PERTE',amount:Math.abs(net)}],result:net};
+    $('fs-cpc-summary').innerHTML=`<div class="stats"><div class="stat"><b>${fmt(totalProducts)}</b><span>Total Produits</span></div><div class="stat"><b>${fmt(totalCharges)}</b><span>Total Charges</span></div><div class="stat"><b>${fmt(Math.abs(net))}</b><span>${net>=0?'Bénéfice':'Perte'}</span></div></div>`;
+    const cpcRows=[{account:'',label:'CHARGES — CLASSE 6',amount:''},...expenses.map(a=>({account:a.account,label:a.label,amount:a.amount})),{account:'',label:'TOTAL CHARGES',amount:totalCharges},{account:'',label:'PRODUITS — CLASSE 7',amount:''},...revenues.map(a=>({account:a.account,label:a.label,amount:a.amount})),{account:'',label:'TOTAL PRODUITS',amount:totalProducts},{account:'',label:net>=0?'BÉNÉFICE':'PERTE',amount:Math.abs(net)}];
+    $('fs-cpc-table').innerHTML=`<div class="tw"><table style="min-width:650px"><thead><tr><th>Compte</th><th>Rubrique</th><th style="text-align:right">Montant (DH)</th></tr></thead><tbody>${cpcRows.map(r=>`<tr><td>${esc(r.account||'')}</td><td>${r.amount===''?`<b>${esc(r.label)}</b>`:esc(r.label)}</td><td style="text-align:right">${r.amount===''?'':`<b>${fmtMAD(r.amount)}</b>`}</td></tr>`).join('')}</tbody></table></div>`;
+  };
+  ['fs-bilan-date','fs-cpc-from','fs-cpc-to','fs-company','fs-status'].forEach(id=>$(id).addEventListener('change',drawFinancialStatements));
+  $('fs-bilan-csv').onclick=()=>{if(!bilanReport)return;const rows=[...bilanReport.sections.flatMap(s=>[{compte:'',intitule:s.title,montant:''},...s.rows.map(r=>({compte:r.account||'',intitule:r.label,montant:r.amount==null?'':Number(r.amount).toFixed(2)}))]),...bilanReport.totals.map(t=>({compte:'',intitule:t.label,montant:Number(t.amount).toFixed(2)})),{compte:'',intitule:'Écart Actif / Passif',montant:Number(bilanReport.gap||0).toFixed(2)}];download(`bilan_${$('fs-bilan-date').value}.csv`,toCSV(rows,[{key:'compte',label:'Compte'},{key:'intitule',label:'Rubrique'},{key:'montant',label:'Montant DH'}]));};
+  $('fs-bilan-pdf').onclick=()=>{if(!bilanReport)return;download(`bilan_${$('fs-bilan-date').value}.pdf`,renderFinancialStatementPdf(bilanReport),'application/pdf');};
+  $('fs-cpc-csv').onclick=()=>{if(!cpcReport)return;const rows=[...cpcReport.sections.flatMap(s=>[{compte:'',intitule:s.title,montant:''},...s.rows.map(r=>({compte:r.account||'',intitule:r.label,montant:Number(r.amount).toFixed(2)}))]),...cpcReport.totals.map(t=>({compte:'',intitule:t.label,montant:Number(t.amount).toFixed(2)}))];download(`cpc_${$('fs-cpc-from').value}_${$('fs-cpc-to').value}.csv`,toCSV(rows,[{key:'compte',label:'Compte'},{key:'intitule',label:'Rubrique'},{key:'montant',label:'Montant DH'}]));};
+  $('fs-cpc-pdf').onclick=()=>{if(!cpcReport)return;download(`cpc_${$('fs-cpc-from').value}_${$('fs-cpc-to').value}.pdf`,renderFinancialStatementPdf(cpcReport),'application/pdf');};
+  drawFinancialStatements();
+
   const drawGeneralLedger = () => {
     const code = glAccount.value, from = $('gl-from').value, to = $('gl-to').value, status = $('gl-status').value;
     if (from && to && from > to) { $('gl-summary').innerHTML = '<p class="empty">La date de début doit précéder la date de fin.</p>'; $('gl-table').innerHTML=''; glExportRows=[]; return; }
@@ -216,4 +342,5 @@ export async function renderLedger(root, invoices, companies) {
   $('gl-export').onclick=()=>{if(!glAccount.value)return toast('Choisissez d’abord un compte.',true);download(`grand-livre-${glAccount.value}.csv`,toCSV(glExportRows,[{key:'date',label:'Date'},{key:'journal',label:'Journal'},{key:'number',label:'Pièce'},{key:'description',label:'Libellé'},{key:'debit',label:'Débit'},{key:'credit',label:'Crédit'},{key:'balance',label:'Solde'},{key:'status',label:'Statut'}]));};
   drawGeneralLedger();
   draw();
+  await renderBankReconciliation(root, existing, mapping);
 }

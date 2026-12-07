@@ -30,7 +30,7 @@ export async function renderComptabilite(root) {
   const docs = all.filter(validSalesDoc).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.number || '').localeCompare(String(b.number || '')));
   root.innerHTML = `
     <div class="card">
-      <div class="bar" style="justify-content:space-between;align-items:center"><div><h3 style="margin:0">Comptabilité — Journal des ventes</h3><p style="margin:5px 0 0;color:var(--muted);font-size:13px">Suivi des factures réelles, des avoirs et de la TVA collectée</p></div><span style="font-size:12px;color:var(--muted)">Étape 1</span></div>
+      <div class="bar" style="justify-content:space-between;align-items:center"><div><h3 style="margin:0">Comptabilité — Journal des ventes</h3><p style="margin:5px 0 0;color:var(--muted);font-size:13px">Suivi des factures réelles, des avoirs et de la TVA collectée</p></div><span style="font-size:12px;color:var(--muted)">Module comptable</span></div>
       <div class="filters" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:14px">
         <div><label for="cf">Du mois</label><input id="cf" type="month" value="${startYear}"></div>
         <div><label for="ct">Au mois</label><input id="ct" type="month" value="${current}"></div>
@@ -39,7 +39,7 @@ export async function renderComptabilite(root) {
       <div class="bar"><button class="btn p" id="cex">Exporter le journal (CSV)</button><button class="btn" id="ctx">Exporter le récapitulatif TVA (CSV)</button></div>
     </div>
     <div id="cstats"></div><div id="cvat"></div><div id="cjournal"></div>
-    <div class="card" style="border-left:4px solid var(--accent)"><b>Important — première étape</b><p style="margin:6px 0 0;color:var(--muted);font-size:13px">Ce journal présente le suivi des ventes et de la TVA ; les écritures en partie double, le Grand Livre et la Balance générale sont regroupés dans le journal comptable ci-dessous. Il ne constitue pas à lui seul une déclaration fiscale. Le plan comptable, les journaux d’achats, les comptes de trésorerie, le Grand Livre et la Balance générale sont disponibles dans le journal des écritures ci-dessous. Faites valider les traitements fiscaux par votre comptable.</p></div>`;
+    <div class="card" style="border-left:4px solid var(--accent)"><b>Important — première étape</b><p style="margin:6px 0 0;color:var(--muted);font-size:13px">Ce journal présente le suivi des ventes et de la TVA ; les écritures en partie double, le Grand Livre, la Balance générale, le Bilan simplifié et le CPC sont regroupés dans le journal comptable ci-dessous. Il ne constitue pas à lui seul une déclaration fiscale. Le plan comptable, les journaux d’achats, les comptes de trésorerie, le Grand Livre et la Balance générale sont disponibles dans le journal des écritures ci-dessous. Faites valider les traitements fiscaux par votre comptable.</p></div>`;
   const $ = id => root.querySelector('#' + id);
   let rows = [], vat = {};
   function calculate() {

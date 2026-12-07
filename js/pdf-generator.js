@@ -473,6 +473,44 @@ export function renderBalanceGeneralPdf(report) {
   return d.build();
 }
 
+
+export function renderFinancialStatementPdf(report) {
+  const d = new Doc(), navy = [0.043, 0.145, 0.271], pale = [0.93, 0.95, 0.97], ink = [0.12, 0.13, 0.15], muted = [0.42, 0.44, 0.48];
+  const money = n => Number(n || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' DH';
+  let page = 0, y = 0;
+  const header = () => {
+    d.add(); page++;
+    d.rect(0, 0, 595, 9, navy);
+    d.text(40, 43, report.title || 'ÉTAT FINANCIER', { size: 17, bold: true, color: navy });
+    d.text(40, 62, `Entreprise : ${report.company || 'Toutes les entreprises'}`, { size: 8.5, color: ink });
+    const period = report.date ? `Situation au : ${fmtDate(report.date)}` : `Période : ${fmtDate(report.from)} au ${fmtDate(report.to)}`;
+    d.text(40, 77, period, { size: 8.5, color: ink });
+    d.text(555, 77, report.status || '', { size: 7.5, align: 'r', color: muted });
+    y = 102;
+  };
+  const sectionTitle = title => { if (y > 745) header(); d.rect(40, y, 515, 22, navy); d.text(48, y + 15, title, { size: 8.5, bold: true, color: [1,1,1] }); y += 27; };
+  const line = row => {
+    if (y > 770) header();
+    if (row.amount == null) { sectionTitle(row.label || ''); return; }
+    d.rect(40, y, 515, 21, pale);
+    d.text(48, y + 14, `${row.account ? row.account + ' — ' : ''}${String(row.label || '').slice(0, 74)}`, { size: 7.8, color: ink });
+    d.text(547, y + 14, money(row.amount), { size: 7.8, align: 'r', color: ink });
+    d.line(40, y + 21, 555, y + 21, [0.85, 0.87, 0.9], 0.4); y += 21;
+  };
+  header();
+  for (const section of (report.sections || [])) { sectionTitle(section.title); for (const row of (section.rows || [])) line(row); y += 5; }
+  if (y > 710) header();
+  for (const total of (report.totals || [])) {
+    d.rect(40, y, 515, 24, navy);
+    d.text(48, y + 16, total.label, { size: 8, bold: true, color: [1,1,1] });
+    d.text(547, y + 16, money(total.amount), { size: 8, bold: true, align: 'r', color: [1,1,1] }); y += 27;
+  }
+  if (report.gap != null) d.text(40, Math.min(y + 10, 790), `Écart Actif / Passif : ${money(report.gap)} (à analyser si non nul).`, { size: 8, color: muted });
+  d.text(40, 815, 'État comptable simplifié — document de travail à vérifier par un professionnel.', { size: 7, color: muted });
+  d.text(555, 815, `Page ${page}`, { size: 7, align: 'r', color: muted });
+  return d.build();
+}
+
 export const MODELS = { classique: pageClassic, pro: pagePro, simple: pageSimple, modern: pageModern };
 function buildDoc(invs) { const d = new Doc(); for (const v of invs) { d.add(); (v.kind === 'bl' ? pageBL : (['commerciale','avoir','devis','acompte'].includes(v.kind)) ? pageCommerciale : (MODELS[v.model] || pageClassic))(d, v); } return d; }
 export function renderInvoices(invs) { return buildDoc(invs).build(); }

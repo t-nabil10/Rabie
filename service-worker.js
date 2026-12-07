@@ -1,5 +1,5 @@
 // Service worker : mode hors ligne. Pour publier une mise à jour, changez VERSION (les données IndexedDB ne sont pas touchées).
-const VERSION = 'v17.12.11-fix-statut-auto-pdf';
+const VERSION = 'v17.15.0-gestion-tva';
 const CACHE = 'facturation-' + VERSION;
 const ASSETS = [
  "./",
@@ -14,6 +14,7 @@ const ASSETS = [
  "js/comptabilite.js",
  "js/purchases.js",
  "js/ledger.js",
+ "js/bank-reconciliation.js",
  "js/crud.js",
  "js/csv.js",
  "js/dashboard.js",

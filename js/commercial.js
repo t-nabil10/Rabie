@@ -7,7 +7,7 @@ import { createCommercial, updateCommercial, showPdf, getDelai, getModel, modelS
 let PREFILL = null;
 export const setPrefill = p => { PREFILL = p; };
 export const takePrefill = () => { const p = PREFILL; PREFILL = null; return p; };
-const RATES = [20, 14, 10, 7, 0];
+const DEFAULT_RATES = [20, 14, 10, 7, 0];
 const full = e => `${e.nom} ${e.prenom}`.trim();
 const today = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 
@@ -18,9 +18,11 @@ export async function renderCommercial(root) {
     root.innerHTML = `<div class="card"><p><b>Il manque encore des éléments pour créer une facture commerciale :</b></p><ul style="list-style:none;padding:0;line-height:2">${li(es.length, 'entreprise(s)', 'entrepreneurs')}${li(cs.length, 'client(s)', 'clients')}</ul></div>`; return;
   }
   const logos = (await db.get('settings', 'logos'))?.value || [];
+  const savedRates=(await db.get('settings','accounting_vat_rates'))?.value;
   const arts = (await db.getAll('articles')).sort((a, b) => a.designation.localeCompare(b.designation)), sm = await stockMap();
   const pf = takePrefill(), delai = await getDelai(); let editInv = null, bl = null;
   if (pf?.mode === 'edit') editInv = await db.get('invoices', pf.id); if (pf?.mode === 'bl') bl = await db.get('bl', pf.id);
+  const RATES=[...new Set([...(Array.isArray(savedRates)&&savedRates.length?savedRates:DEFAULT_RATES),...arts.map(a=>Number(a.tva)).filter(Number.isFinite),...(editInv?.lines||[]).map(l=>Number(l.tva)).filter(Number.isFinite)])].sort((a,b)=>b-a);
   root.innerHTML = `<form class="card" id="f">${editInv ? `<div class="card" style="background:#fff8e6"><b>Modification de la facture ${esc(editInv.number)}</b> — le numéro et les paiements enregistrés sont conservés ; l'ancien montant est gardé dans l'historique des modifications.</div>` : ''}${bl ? `<div class="card" style="background:#eef6ff"><b>Facturation du bon de livraison ${esc(bl.number)}</b> — la sortie de stock a déjà été faite à la livraison (case décochée). Complétez les prix si besoin.</div>` : ''}<div class="fg">
     <div><label for="e">Entreprise</label><select id="e">${es.map(e => `<option value="${e.id}">${esc(full(e))}</option>`).join('')}</select></div>
     <div><label for="c">Client</label><select id="c">${cs.map(c => `<option value="${c.id}">${esc(c.nom)}</option>`).join('')}</select></div>
