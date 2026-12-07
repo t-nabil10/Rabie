@@ -15,6 +15,10 @@ const dateText = v => String(v || '').slice(0, 10);
 const createdDate = i => dateText(i?.createdAt || i?.date) || '—';
 const sentDate = i => dateText(i?.envoyee?.at) || 'date inconnue';
 
+function askDeletionReason(label) {
+  return new Promise(res => { const m = modal('Motif de suppression', `<p>Vous allez supprimer : <b>${esc(label)}</b>.</p><label for="delete-reason">Pourquoi cette pièce est-elle supprimée ? *</label><textarea id="delete-reason" rows="3" maxlength="300" placeholder="Ex. Erreur de saisie du montant / mauvais client…"></textarea><small>Le motif sera conservé avec la piste d’audit et les éventuelles contre-écritures.</small><div class="foot"><button class="btn" data-x="0">Annuler</button><button class="btn d" id="delete-confirm" disabled data-x="1">Confirmer la suppression</button></div>`); const input=m.el.querySelector('#delete-reason'), ok=m.el.querySelector('#delete-confirm'); input.oninput=()=>ok.disabled=input.value.trim().length<5; m.el.addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(b&&!b.disabled){const value=input.value.trim();m.close();res(b.dataset.x==='1'?value:null);}}); });
+}
+
 function confirmTyped(message, word) {
   return new Promise(res => {
     const m = modal('Confirmation', `<p>${esc(message)}</p><p>Pour confirmer, tapez <b>${word}</b> :</p><input id="ct" autocomplete="off"><div class="foot"><button class="btn" data-x="0">Annuler</button><button class="btn d" id="cok" disabled data-x="1">Supprimer définitivement</button></div>`);
@@ -51,7 +55,7 @@ export async function renderHistory(root) {
   function updateSel() {
     const rows = filtered(), n = rows.filter(i => sel.has(i.id)).length, all_ = $('selall');
     if (all_) { all_.checked = rows.length > 0 && n === rows.length; all_.indeterminate = n > 0 && n < rows.length; }
-    $('bdel').textContent = 'Suppression désactivée (pièces conservées)'; $('bdel').disabled = true; $('bsent').disabled = $('bunsent').disabled = !sel.size; $('bsent').textContent = `Marquer envoyées (${sel.size})`; $('bunsent').textContent = `Marquer non envoyées (${sel.size})`; $('bsel').textContent = `Tout sélectionner (${rows.length})`;
+    $('bdel').textContent = `Supprimer (${sel.size})`; $('bdel').disabled = !sel.size; $('bsent').disabled = $('bunsent').disabled = !sel.size; $('bsent').textContent = `Marquer envoyées (${sel.size})`; $('bunsent').textContent = `Marquer non envoyées (${sel.size})`; $('bsel').textContent = `Tout sélectionner (${rows.length})`;
     $('selinfo').textContent = sel.size ? `${sel.size} document(s) sélectionné(s) — les boutons PDF s'appliquent à la sélection` : '';
     $('asm').textContent = sel.size ? `Assembler la sélection en un PDF (${sel.size})` : 'Assembler en un PDF';
   }
@@ -84,16 +88,23 @@ export async function renderHistory(root) {
 
   // ---- suppression (unitaire ou en masse) ----
   async function deleteDocs(list, label) {
-    toast('Suppression désactivée pour les pièces émises. Utilisez un avoir pour corriger une facture.', true); return;
+    if (!list.length) return toast('Sélectionnez au moins un document.', true);
     const ids = new Set(list.map(i => i.id));
-    const blocked = list.filter(i => i.kind !== 'avoir' && all.some(a => a.kind === 'avoir' && a.avoirDe === i.id && !ids.has(a.id))), todo = list.filter(i => !blocked.includes(i));
-    if (!todo.length) return toast("Suppression impossible : ces factures ont des avoirs qui ne sont pas dans la sélection (supprimez d'abord les avoirs).", true);
-    const msg = `${label} ${todo.length} document(s) de l'historique ?${blocked.length ? ` ${blocked.length} facture(s) ignorée(s) car elles ont des avoirs non sélectionnés.` : ''} L'opération est journalisée et les numéros ne seront jamais réattribués.`;
-    if (!(todo.length >= 10 ? await confirmTyped(msg, 'SUPPRIMER') : await confirmDlg(msg, 'Supprimer'))) return;
-    const withStock = todo.filter(i => i.stockOut && !all.some(a => a.kind === 'avoir' && a.avoirDe === i.id));
-    if (withStock.length && (withStock.length === 1 ? await askRestock(withStock[0]) : await askRestockBulk(withStock.length))) for (const i of withStock) await restockInvoice(i);
-    await deleteInvoices(todo); todo.forEach(i => sel.delete(i.id)); await reload();
-    toast(`${todo.length} document(s) supprimé(s) (journalisé).${blocked.length ? ` ${blocked.length} ignoré(s).` : ''}`);
+    const blocked = list.filter(i => i.kind !== 'avoir' && all.some(a => a.kind === 'avoir' && a.avoirDe === i.id && !ids.has(a.id)));
+    const todo = list.filter(i => !blocked.includes(i));
+    if (!todo.length) return toast("La facture a un avoir lié non sélectionné. Sélectionnez les deux documents pour les supprimer ensemble.", true);
+    if (todo.some(i => ['devis','acompte'].includes(i.kind))) return toast('Les devis et acomptes nécessitent une procédure dédiée ; sélectionnez uniquement des factures, avoirs ou pièces admissibles.', true);
+    const reason = await askDeletionReason(`${todo.length} document(s)`); if (!reason) return;
+    const withStock = todo.filter(i => i.stockOut && i.lines?.length);
+    if (withStock.length) {
+      const restore = withStock.length === 1 ? await askRestock(withStock[0]) : await askRestockBulk(withStock.length);
+      if (!restore) return toast('Suppression annulée : choisissez la remise en stock pour éviter un stock incohérent.', true);
+      for (const i of withStock) await restockInvoice(i);
+    }
+    const ok = await deleteInvoices(todo, reason);
+    if (!ok) return;
+    todo.forEach(i => sel.delete(i.id)); await reload();
+    toast(`${todo.length} document(s) supprimé(s). Motif et correction comptable enregistrés.${blocked.length ? ` ${blocked.length} ignoré(s) : avoir lié non sélectionné.` : ''}`);
   }
   $('bdel').onclick = () => deleteDocs(selected(), 'Supprimer');
   $('bsent').onclick = async () => { const l = selected(); await markSent(l, 'manuel'); await reload(); toast(`${l.length} document(s) marqué(s) envoyé(s).`); };
@@ -121,7 +132,7 @@ export async function renderHistory(root) {
 
   function more(inv) {
     const m = modal(inv.number, `<div style="display:grid;gap:8px"><button class="btn" data-a="dl">Télécharger le PDF</button><button class="btn p" data-a="sd">Partager le PDF (WhatsApp, e-mail…)</button><button class="btn" data-a="sh">Aperçu et partage</button>
-      <button class="btn" data-a="${inv.envoyee ? 'un' : 'se'}">${inv.envoyee ? 'Marquer comme non envoyée' : 'Marquer comme envoyée'}</button>${['impayee', 'partielle', 'retard'].includes(st(inv)) ? '<button class="btn" data-a="rl">Relancer le client (WhatsApp / e-mail)</button>' : ''}${inv.documentMode==='test'&&!inv.sourceDevisId&&!inv.devisId&&!inv.stockOut?'<button class="btn d" data-a="dt">Supprimer ce document de test</button>':''}
+      <button class="btn" data-a="${inv.envoyee ? 'un' : 'se'}">${inv.envoyee ? 'Marquer comme non envoyée' : 'Marquer comme envoyée'}</button>${['impayee', 'partielle', 'retard'].includes(st(inv)) ? '<button class="btn" data-a="rl">Relancer le client (WhatsApp / e-mail)</button>' : ''}${!['devis','acompte'].includes(inv.kind)?'<button class="btn d" data-a="delete">Supprimer cette pièce</button>':''}
       ${['avoir','bl','acompte'].includes(inv.kind)||inv.documentMode==='test' ? '' : '<button class="btn p" data-a="av">Créer un avoir / corriger</button>'}<div class="card"><b>Historique des opérations</b><div style="margin-top:8px;max-height:180px;overflow:auto">${[...(inv.auditTrail || []).map(x => ({ at: x.at, action: x.action, detail: x.detail || '' })), ...(inv.modifie || []).map(x => ({ at: x.at, action: 'Modification enregistrée (ancienne version)', detail: `Ancien montant : ${x.ancienTTC ?? '—'} MAD · Ancienne date : ${x.ancienneDate || '—'}` }))].sort((a,b) => String(b.at).localeCompare(String(a.at))).map(x => `<p style="margin:5px 0;font-size:12px"><b>${esc(x.action)}</b> · ${esc(x.at ? new Date(x.at).toLocaleString('fr-FR') : 'Date inconnue')}<br>${esc(x.detail || '')}</p>`).join('') || '<small>Aucun historique détaillé disponible pour ce document antérieur à cette version.</small>'}</div></div><button class="btn" data-a="x">Fermer</button></div>`);
     m.el.addEventListener('click', async e => {
       const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; m.close();
@@ -129,7 +140,7 @@ export async function renderHistory(root) {
       if (a === 'sd') shareDirect(inv, { onSent: reload });
       if (a === 'se') { await markSent([inv], 'manuel'); await reload(); toast('Marquée envoyée.'); }
       if (a === 'un') { await unmarkSent([inv]); await reload(); toast('Marquée non envoyée.'); }
-      if (a === 'dt') { if (await confirmDlg(`Supprimer définitivement le document TEST ${inv.number} ?`, 'Supprimer le test')) { const ok=await deleteInvoices([inv]); if(ok){await reload();toast('Document de test supprimé.');} } }
+      if (a === 'delete') { await deleteDocs([inv], 'Supprimer'); }
       if (a === 'rl') openRelances({ only: `${inv.entrepreneurId}|${inv.clientId || inv.client.nom}`, includeDue: true, onChange: reload });
       if (a === 'av') openAvoir(inv.id, reload);
       if (a === 'ed') {

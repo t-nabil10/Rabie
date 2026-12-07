@@ -1,7 +1,7 @@
 // Bons de livraison : articles et quantités (sans prix), sortie de stock automatique, facturation du BL.
 import { reserveDocumentNumber } from './numbering.js';
 import * as db from './database.js';
-import { esc, toast, confirmDlg } from './ui.js';
+import { esc, toast, confirmDlg, modal } from './ui.js';
 import { today } from './forms.js';
 import { pad, formatNumber, fmtDate, parties } from './invoice-logic.js';
 import { showPdf, getCity } from './invoices.js';
@@ -29,9 +29,13 @@ export async function renderBL(root) {
       const b = e.target.closest('button'); if (!b) return; const bl = bls.find(x => x.id === (b.dataset.v || b.dataset.f || b.dataset.d));
       if (b.dataset.v) showPdf([bl], `${bl.number}.pdf`);
       if (b.dataset.f) { setPrefill({ mode: 'bl', id: bl.id }); location.hash = '#commerciale'; }
-      if (b.dataset.d && await confirmDlg(`Supprimer le bon de livraison ${bl.number} ? Son numéro ne sera pas réattribué.`)) {
-        if (bl.stockOut && await askRestock(bl)) await restockLines(bl.lines, `BL ${bl.number} supprimé`);
-        await db.del('bl', bl.id); toast('Bon de livraison supprimé.'); list();
+      if (b.dataset.d) {
+        if (bl.factureNumero || bl.factureId) return toast('Ce bon de livraison a déjà été facturé. Supprimez/corrigez d’abord la facture liée ; aucune suppression effectuée.', true);
+        const reason = await new Promise(resolve => { const m=modal('Motif de suppression', `<p>Suppression du bon de livraison <b>${esc(bl.number)}</b>.</p><label for="bl-delete-reason">Motif obligatoire *</label><textarea id="bl-delete-reason" rows="3" maxlength="300" placeholder="Ex. Mauvaise quantité / mauvais client…"></textarea><div class="foot"><button class="btn" data-x="0">Annuler</button><button class="btn d" id="bl-delete-ok" disabled data-x="1">Supprimer</button></div>`); const inp=m.el.querySelector('#bl-delete-reason'),ok=m.el.querySelector('#bl-delete-ok');inp.oninput=()=>ok.disabled=inp.value.trim().length<5;m.el.addEventListener('click',ev=>{const x=ev.target.closest('[data-x]');if(x&&!x.disabled){const v=inp.value.trim();m.close();resolve(x.dataset.x==='1'?v:null);}}); });
+        if (!reason) return;
+        if (bl.stockOut) { const restore = await askRestock(bl); if (!restore) return toast('Suppression annulée : remise en stock nécessaire pour garder les quantités exactes.', true); await restockLines(bl.lines, `Annulation BL ${bl.number} — ${reason}`, 'annulation-bl'); }
+        const rec=await db.get('settings','document_deletion_log'),log=rec?.value||[];log.push({id:crypto.randomUUID(),at:new Date().toISOString(),store:'bl',documentId:bl.id,number:bl.number,kind:'bl',reason,documentSnapshot:{date:bl.date,client:bl.client?.nom||'',lines:bl.lines||[]}});await db.put('settings',{key:'document_deletion_log',value:log.slice(-2000)});
+        await db.del('bl', bl.id); toast('Bon de livraison supprimé. Motif conservé et stock remis à jour.'); list();
       }
     };
   };

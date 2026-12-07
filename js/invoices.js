@@ -35,23 +35,42 @@ export async function createInvoices(drafts, { model } = {}) {
   return { created, skipped };
 }
 
-// Suppression (journalisée) d'un ou plusieurs documents. Les compteurs ne sont pas touchés : un numéro n'est jamais réattribué.
-export async function deleteInvoices(invs) {
+// Suppression avec motif. Les brouillons comptables automatiques sont retirés ;
+// les écritures déjà validées restent traçables et reçoivent une contre-écriture brouillon.
+async function reconcileDeletedDocumentAccounting(inv, reason) {
+  const rec = await db.get('settings', 'accounting_entries');
+  const entries = rec?.value || [];
+  const related = entries.filter(e => e.sourceId === inv.id || e.sourceInvoiceId === inv.id || e.id === `auto-${inv.id}` || e.id.startsWith(`auto-pay-${inv.id}-`));
+  const keep = entries.filter(e => !related.includes(e));
+  for (const old of related) {
+    if (old.status !== 'validée') continue;
+    const now = new Date().toISOString();
+    const lines = (old.lines || []).map(l => ({ ...l, debit: Number(l.credit || 0), credit: Number(l.debit || 0) }));
+    keep.push({ ...old, status: 'validée', deletedSource: true, deletionReason: reason, updatedAt: now });
+    keep.push({ id: `reversal-delete-${old.id}-${crypto.randomUUID()}`, sourceId: `deletion:${inv.id}`, sourceNumber: inv.number || '', date: now.slice(0,10), journal: old.journal || 'OD', description: `Contrepassation suppression ${inv.number || ''} — Motif : ${reason}`, companyId: inv.entrepreneurId || '', company: `${inv.entrepreneur?.nom || ''} ${inv.entrepreneur?.prenom || ''}`.trim(), status: 'brouillon', auto: false, reversalOf: old.id, deletionReason: reason, lines, debit: Number(old.credit || 0), credit: Number(old.debit || 0), createdAt: now, updatedAt: now });
+  }
+  if (related.length) await db.put('settings', { key: 'accounting_entries', value: keep });
+}
+
+export async function deleteInvoices(invs, reason = '') {
   if (!invs.length) return false;
-  if (invs.some(i => i.documentMode !== 'test' || i.sourceDevisId || i.devisId || i.stockOut)) {
-    toast('Seuls les documents TEST autonomes, sans lien avec un devis ni mouvement de stock, peuvent être supprimés ici.', true);
-    return false;
-  }
-  const ids = invs.map(i => i.id);
+  reason = String(reason || '').trim();
+  if (reason.length < 5) { toast('Le motif de suppression est obligatoire (5 caractères minimum).', true); return false; }
+  if (invs.some(i => ['devis','acompte'].includes(i.kind))) { toast('Les devis et factures d’acompte liés nécessitent une procédure dédiée ; aucune suppression effectuée.', true); return false; }
+  const ids = new Set(invs.map(i => i.id));
   const all = await db.getAll('invoices');
-  if (invs.some(i => all.some(a => a.kind === 'avoir' && a.avoirDe === i.id))) {
-    toast('Suppression impossible : un avoir est lié à ce document.', true);
-    return false;
-  }
-  await db.delMany('invoices', ids);
+  if (invs.some(i => i.kind !== 'avoir' && all.some(a => a.kind === 'avoir' && a.avoirDe === i.id && !ids.has(a.id)))) { toast('Supprimez aussi l’avoir lié, ou conservez la facture. Aucune suppression effectuée.', true); return false; }
+  if (invs.some(i => i.sourceDevisId || i.devisId)) { toast('Cette facture provient d’un devis : suppression bloquée pour préserver la chaîne commerciale.', true); return false; }
+  for (const inv of invs) await reconcileDeletedDocumentAccounting(inv, reason);
+  const logRec = await db.get('settings', 'document_deletion_log');
+  const log = logRec?.value || [];
+  const now = new Date().toISOString();
+  log.push(...invs.map(inv => ({ id: crypto.randomUUID(), at: now, store: 'invoices', documentId: inv.id, number: inv.number || '', kind: inv.kind || 'facture', reason, documentSnapshot: { date: inv.date, amount: inv.totalTTC ?? inv.montant ?? 0, client: inv.client?.nom || '', company: inv.entrepreneur?.nom || '' } })));
+  await db.put('settings', { key: 'document_deletion_log', value: log.slice(-2000) });
+  await db.delMany('invoices', [...ids]);
   return true;
 }
-export const deleteInvoice = inv => deleteInvoices([inv]);
+export const deleteInvoice = (inv, reason) => deleteInvoices([inv], reason);
 
 // Statut « envoyée » : { at, via } posé sur la facture (ou le BL). Synchronisé comme le reste des données.
 const storeOf = inv => inv.kind === 'bl' ? 'bl' : 'invoices';
